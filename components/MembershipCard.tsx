@@ -75,13 +75,22 @@ function DateField({
   );
 }
 
-function usageSummary(membership: Membership) {
-  const creditsUsed =
-    membership.packageCredits !== null && membership.creditsRemaining !== null
-      ? membership.packageCredits - membership.creditsRemaining
-      : null;
+/**
+ * Credits actually spent from this package (passed in, counted from real
+ * bookings), plus how many unused credits were swept into the makeup pool
+ * when it expired. Deriving "used" as packageCredits - creditsRemaining is
+ * wrong once a sweep has zeroed creditsRemaining — it would count every
+ * swept credit as "used".
+ */
+function usageSummary(membership: Membership, creditsUsed: number) {
+  const movedToMakeup =
+    membership.status === "expired" &&
+    membership.packageCredits !== null &&
+    membership.creditsRemaining !== null
+      ? Math.max(0, membership.packageCredits - creditsUsed - membership.creditsRemaining)
+      : 0;
 
-  return { creditsUsed };
+  return { creditsUsed, movedToMakeup };
 }
 
 function OwedBanner({ creditsOwed }: { creditsOwed: number }) {
@@ -110,6 +119,7 @@ export default function MembershipCard({
   membership,
   packages,
   attendedInPackage,
+  creditsUsedInPackage,
   totalAttended,
   creditsOwed,
   makeupCredits,
@@ -118,6 +128,7 @@ export default function MembershipCard({
   membership: Membership | null;
   packages: PackageOption[];
   attendedInPackage: number;
+  creditsUsedInPackage: number;
   totalAttended: number;
   creditsOwed: number;
   makeupCredits: number;
@@ -187,7 +198,7 @@ export default function MembershipCard({
     );
   }
 
-  const usage = usageSummary(membership);
+  const usage = usageSummary(membership, creditsUsedInPackage);
   const isFrozen = Boolean(membership.frozenAt);
   const status = displayMembershipStatus(membership.status, membership.endsAt, membership.frozenAt);
   const statusBadgeClass =
@@ -269,8 +280,13 @@ export default function MembershipCard({
               "Unlimited"
             ) : (
               <>
-                {usage.creditsUsed ?? "—"} used · {membership.creditsRemaining} left
+                {usage.creditsUsed} used · {membership.creditsRemaining} left
                 {membership.packageCredits !== null ? ` (of ${membership.packageCredits})` : ""}
+                {usage.movedToMakeup > 0 ? (
+                  <span className="block text-xs text-ink/50">
+                    {usage.movedToMakeup} unused moved to makeup credits at expiry
+                  </span>
+                ) : null}
               </>
             )}
           </dd>

@@ -107,6 +107,17 @@ export default async function CustomerDetail({
   const attendedInPackage = currentMembership
     ? allBookings.filter((b) => attended(b) && b.membershipId === currentMembership.id).length
     : 0;
+  // Credits drawn from this package itself — makeup- and owed-credit
+  // bookings are tied to the membership too but didn't spend its credits.
+  const creditsUsedInPackage = currentMembership
+    ? allBookings.filter(
+        (b) =>
+          b.status === "booked" &&
+          b.membershipId === currentMembership.id &&
+          !b.fromMakeupCredit &&
+          !b.fromOwedCredit
+      ).length
+    : 0;
   const totalAttended = allBookings.filter(attended).length;
 
   // Most recent Drop-In (trial) membership, if any, and its class booking —
@@ -261,6 +272,7 @@ export default async function CustomerDetail({
             durationDays: p.durationDays,
           }))}
           attendedInPackage={attendedInPackage}
+          creditsUsedInPackage={creditsUsedInPackage}
           totalAttended={totalAttended}
           creditsOwed={customer.creditsOwed}
           makeupCredits={customer.makeupCredits}
