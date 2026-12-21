@@ -43,6 +43,7 @@ import {
   addStudioWeeks,
   addStudioDays,
   studioDateKey,
+  daysBetweenDateKeys,
   studioWeekday,
   studioClock,
   withStudioClock,
@@ -312,8 +313,13 @@ export async function editSession(formData: FormData) {
       );
 
     const newParts = studioClock(start);
+    // How many calendar days (studio time) the edited class was moved — e.g.
+    // Jan 16 → Jan 2 is -14. Every later class in the series moves by the
+    // same number of days, so the weekly pattern is kept. Previously the
+    // date part of the edit was silently dropped and only the time applied.
+    const dayShift = daysBetweenDateKeys(studioDateKey(existing.startsAt), studioDateKey(start));
     for (const sib of siblings) {
-      const s = withStudioClock(sib.startsAt, newParts.hour, newParts.minute);
+      const s = withStudioClock(addStudioDays(sib.startsAt, dayShift), newParts.hour, newParts.minute);
       await db
         .update(classSessions)
         .set({
@@ -333,7 +339,7 @@ export async function editSession(formData: FormData) {
       action: "edit_session",
       targetType: "class_session",
       targetId: id,
-      details: { scope: "series", count: siblings.length },
+      details: { scope: "series", count: siblings.length, dayShift },
     });
     revalidatePath("/admin/calendar");
     revalidatePath("/admin");
