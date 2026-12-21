@@ -371,3 +371,41 @@ export function resolveStartDate(slots: AttendanceSlot[], rawStartDate: string |
   const matchesAnySlot = slots.some((s) => s.weekday === studioWeekday(parsed));
   return isFuture && matchesAnySlot ? rawStartDate : null;
 }
+
+/**
+ * A Drop-In is good for exactly one class: once that class is booked —
+ * by the customer or by staff (e.g. checking someone in after the fact) —
+ * the Drop-In is used up, so it's closed out with its last day set to the
+ * end of that class. No-op for any other package.
+ */
+export async function closeDropInForClass(membershipId: number, classEndsAt: Date): Promise<void> {
+  await db
+    .update(memberships)
+    .set({ status: "expired", endsAt: classEndsAt })
+    .where(
+      and(
+        eq(memberships.id, membershipId),
+        sql`${memberships.packageId} IN (SELECT id FROM ${packages} WHERE ${packages.name} = ${DROP_IN_PACKAGE_NAME})`
+      )
+    );
+}
+
+/**
+ * Undoes closeDropInForClass when that one booking is canceled (by the
+ * customer, by staff, or because the studio canceled the class): the
+ * Drop-In becomes usable again with its original purchase window
+ * (durationDays from its start, start day counted as day 1). No-op for any
+ * other package.
+ */
+export async function reopenDropIns(membershipIds: number[]): Promise<void> {
+  if (membershipIds.length === 0) return;
+  await db.execute(sql`
+    UPDATE memberships m
+    SET status = 'active',
+        ends_at = m.starts_at + make_interval(days => p.duration_days - 1)
+    FROM packages p
+    WHERE p.id = m.package_id
+      AND p.name = ${DROP_IN_PACKAGE_NAME}
+      AND m.id IN (${sql.join(membershipIds.map((id) => sql`${id}`), sql`, `)})
+  `);
+}

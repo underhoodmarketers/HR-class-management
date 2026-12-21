@@ -5,7 +5,7 @@ import { and, count, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { bookings, classSessions, memberships, users } from "@/db/schema";
 import { requireUser } from "@/lib/guards";
-import { getActiveMembership } from "@/lib/queries";
+import { getActiveMembership, closeDropInForClass, reopenDropIns } from "@/lib/queries";
 import { DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 
 export async function bookClass(formData: FormData) {
@@ -101,12 +101,12 @@ export async function bookClass(formData: FormData) {
       .update(memberships)
       .set({
         creditsRemaining: sql`${memberships.creditsRemaining} - 1`,
-        // A Drop-In is a single-use credit — once it's drawn on, void the
-        // membership immediately rather than leaving it sitting "active"
-        // with zero credits until its 30-day window happens to pass.
-        ...(isDropIn ? { status: "expired" } : {}),
       })
       .where(eq(memberships.id, membership.id));
+    // A Drop-In is a single-use credit — once it's drawn on, close it out
+    // with its last day set to the class it was used for, rather than
+    // leaving it sitting "active" with zero credits for 30 days.
+    if (isDropIn) await closeDropInForClass(membership.id, classSession.endsAt);
   }
 
   // Only collapse to "starts now" if the membership was already usable
@@ -154,21 +154,18 @@ export async function cancelBooking(formData: FormData) {
       .set({ creditsOwed: sql`GREATEST(0, ${users.creditsOwed} - 1)` })
       .where(eq(users.id, session.userId));
   } else if (booking.membershipId) {
-    const isDropIn = booking.membership?.package.name === DROP_IN_PACKAGE_NAME;
     await db
       .update(memberships)
-      .set({
-        creditsRemaining: sql`${memberships.creditsRemaining} + 1`,
-        // Undo the void from bookClass — a canceled booking gives the
-        // Drop-In its one credit back, so it needs to be usable again.
-        ...(isDropIn ? { status: "active" } : {}),
-      })
+      .set({ creditsRemaining: sql`${memberships.creditsRemaining} + 1` })
       .where(
         and(
           eq(memberships.id, booking.membershipId),
           sql`${memberships.creditsRemaining} IS NOT NULL`
         )
       );
+    // Undo the close-out from bookClass — a canceled booking gives the
+    // Drop-In its one credit back, so it needs to be usable again.
+    await reopenDropIns([booking.membershipId]);
   }
 
   revalidatePath("/portal/schedule");

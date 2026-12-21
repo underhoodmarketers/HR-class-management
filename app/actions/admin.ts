@@ -32,6 +32,8 @@ import { requireAdmin } from "@/lib/guards";
 import { hashPassword } from "@/lib/auth";
 import {
   getActiveMembership,
+  closeDropInForClass,
+  reopenDropIns,
   rolloverUnusedCredits,
   applyOwedCredits,
   computeMembershipWindow,
@@ -76,6 +78,24 @@ async function refundBookingsForSessions(sessionIds: number[]): Promise<number[]
 
   if (affected.length === 0) return [];
 
+  // Drop-Ins whose one class is being canceled get reopened below, once
+  // their credit is back.
+  const refundedMembershipIds = (
+    await db
+      .select({ membershipId: bookings.membershipId })
+      .from(bookings)
+      .where(
+        and(
+          inArray(bookings.sessionId, sessionIds),
+          eq(bookings.status, "booked"),
+          eq(bookings.fromMakeupCredit, false),
+          eq(bookings.fromOwedCredit, false)
+        )
+      )
+  )
+    .map((b) => b.membershipId)
+    .filter((id): id is number => id !== null);
+
   const sessionIdList = sql.join(
     sessionIds.map((id) => sql`${id}`),
     sql`, `
@@ -99,6 +119,7 @@ async function refundBookingsForSessions(sessionIds: number[]): Promise<number[]
     WHERE m.id = sub.membership_id
       AND m.credits_remaining IS NOT NULL
   `);
+  await reopenDropIns(refundedMembershipIds);
 
   // Refund makeup credits — for bookings that did.
   await db.execute(sql`
@@ -495,6 +516,9 @@ export async function adminBookClass(formData: FormData) {
       .update(memberships)
       .set({ creditsRemaining: sql`${memberships.creditsRemaining} - 1` })
       .where(eq(memberships.id, active.membership.id));
+    // Same as a customer self-booking: a Drop-In is used up by its one
+    // class, including when staff check someone in after the fact.
+    if (isDropIn) await closeDropInForClass(active.membership.id, classSession.endsAt);
   }
 
   revalidatePath("/admin/calendar");
@@ -540,6 +564,7 @@ export async function adminCancelBooking(formData: FormData) {
           sql`${memberships.creditsRemaining} IS NOT NULL`
         )
       );
+    await reopenDropIns([booking.membershipId]);
   }
 
   revalidatePath("/admin/calendar");
@@ -615,6 +640,7 @@ export async function uncancelSession(formData: FormData) {
           .update(memberships)
           .set({ creditsRemaining: sql`${memberships.creditsRemaining} - 1` })
           .where(and(eq(memberships.id, b.membershipId), sql`${memberships.creditsRemaining} IS NOT NULL`));
+        await closeDropInForClass(b.membershipId, session.endsAt);
       }
     }
 
