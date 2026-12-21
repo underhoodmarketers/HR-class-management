@@ -1117,6 +1117,23 @@ export async function updateMembership(formData: FormData) {
     redirect(`/admin/customers/${customerId}?error=membership_invalid`);
   }
 
+  const existing = await db.query.memberships.findFirst({
+    where: and(eq(memberships.id, id), eq(memberships.userId, customerId)),
+    columns: { endsAt: true },
+  });
+  // The expiry cron only ever processes a membership whose
+  // expiredEmailSentAt is null, and stamps it once done. If an admin
+  // reactivates or extends a membership past that point, clear the stamp
+  // so the cron expires it again when the new end date passes — otherwise
+  // it would stay "active" forever. Likewise re-arm the 7-day reminder
+  // when the end date moves.
+  const stillRunning = status === "active" && endsAt.getTime() > Date.now();
+  const endDateMoved = existing ? existing.endsAt.getTime() !== endsAt.getTime() : true;
+  const expiryResets = {
+    ...(stillRunning ? { expiredEmailSentAt: null } : {}),
+    ...(stillRunning && endDateMoved ? { expiryReminderSentAt: null } : {}),
+  };
+
   // "Frozen" isn't a choice on this form — it's only set via the dedicated
   // Freeze button — so any manual save here means the membership shouldn't
   // be left in a stuck frozen state. Also clears whatever schedule/start
@@ -1135,6 +1152,7 @@ export async function updateMembership(formData: FormData) {
       frozenAt: null,
       requestedSlots: null,
       requestedStartDate: null,
+      ...expiryResets,
     })
     .where(and(eq(memberships.id, id), eq(memberships.userId, customerId)));
 
