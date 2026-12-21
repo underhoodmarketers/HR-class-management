@@ -1,6 +1,15 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
-import { addLocationExpense, deleteLocationExpense, addLocationRevenue, deleteLocationRevenue } from "@/app/actions/admin";
+import { and, eq, isNull } from "drizzle-orm";
+import { db } from "@/db";
+import { locations } from "@/db/schema";
+import {
+  addLocationExpense,
+  addSharedInsuranceExpense,
+  deleteLocationExpense,
+  addLocationRevenue,
+  deleteLocationRevenue,
+} from "@/app/actions/admin";
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
 import { formatDay, formatMoney } from "@/lib/utils";
 import { getLocationLedgers } from "@/lib/financeLedger";
@@ -9,6 +18,7 @@ export const dynamic = "force-dynamic";
 
 const errorMessages: Record<string, string> = {
   invalid: "Fill in a date, description, and an amount greater than $0.",
+  no_studios: "There are no active studios to split this expense across.",
 };
 
 type SortField = "date" | "type" | "description" | "amount";
@@ -48,7 +58,14 @@ export default async function LocationFinancesPage({
       ? { tone: "ok" as const, text: "Saved." }
       : null;
 
-  const rows = await getLocationLedgers();
+  const [rows, activeStudios] = await Promise.all([
+    getLocationLedgers(),
+    db
+      .select({ id: locations.id, name: locations.name })
+      .from(locations)
+      .where(and(eq(locations.active, true), isNull(locations.archivedAt)))
+      .orderBy(locations.id),
+  ]);
 
   const grandRevenue = rows.reduce((sum, r) => sum + r.totalRevenueCents, 0);
   const grandExpense = rows.reduce((sum, r) => sum + r.totalExpenseCents, 0);
@@ -162,6 +179,35 @@ export default async function LocationFinancesPage({
           </p>
         </div>
       </div>
+
+      {activeStudios.length > 0 ? (
+        <form action={addSharedInsuranceExpense} className="card p-5">
+          <div className="mb-3">
+            <p className="font-600">Insurance — all studios</p>
+            <p className="text-sm text-ink/50">
+              Enter the full bill once. It&apos;s split evenly across{" "}
+              {activeStudios.map((l) => l.name).join(", ")} as an Insurance expense on each.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label className="label">Date</label>
+              <input type="date" name="date" required className="input py-1.5 text-sm" />
+            </div>
+            <div className="w-32">
+              <label className="label">Total amount</label>
+              <input type="number" name="amount" step="0.01" min="0.01" required className="input py-1.5 text-sm" />
+            </div>
+            <div className="flex-1 min-w-[160px]">
+              <label className="label">Note</label>
+              <input name="comment" placeholder="Policy, provider, period…" className="input py-1.5 text-sm" />
+            </div>
+            <button type="submit" className="btn-subtle px-4 py-1.5 text-sm">
+              Add insurance (split {activeStudios.length} ways)
+            </button>
+          </div>
+        </form>
+      ) : null}
 
       {rows.length === 0 ? (
         <div className="card p-8 text-center text-ink/40">No activity yet.</div>
@@ -295,7 +341,11 @@ export default async function LocationFinancesPage({
                             <ConfirmDeleteButton
                               id={row.expenseId}
                               action={deleteLocationExpense}
-                              confirmText={`Delete this expense (${formatMoney(-row.amountCents)})?`}
+                              confirmText={
+                                row.sharedAcross
+                                  ? `Delete this ${row.category ?? "shared"} expense from all ${row.sharedAcross} studios (${formatMoney(-row.amountCents)} each)?`
+                                  : `Delete this expense (${formatMoney(-row.amountCents)})?`
+                              }
                               className="text-xs text-red-600 hover:underline"
                             />
                           ) : row.revenueId ? (

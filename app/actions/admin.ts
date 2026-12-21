@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { eq, sql, count, and, lt, gte, inArray, desc, ne } from "drizzle-orm";
+import { eq, sql, count, and, lt, gte, inArray, desc, ne, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
   bookings,
@@ -47,6 +47,7 @@ import {
   studioClock,
   withStudioClock,
   DROP_IN_PACKAGE_NAME,
+  SHARED_INSURANCE_CATEGORY,
 } from "@/lib/utils";
 import { randomUUID } from "crypto";
 import { stripe, stripeConfigured } from "@/lib/stripe";
@@ -1750,12 +1751,89 @@ export async function addLocationExpense(formData: FormData) {
   redirect(`/admin/location-finances?saved=1`);
 }
 
+/**
+ * One insurance bill that covers every studio — entered once as a total and
+ * split evenly (to the cent) into one "Insurance" expense row per active
+ * studio, so each studio's net carries its share. All shares are written in
+ * a single INSERT, so they share the same createdAt — that (plus category
+ * and date) is what ties them together as one entry for deletion and for
+ * the "split across N studios" label in the ledger.
+ */
+export async function addSharedInsuranceExpense(formData: FormData) {
+  const admin = await requireAdmin();
+  const date = String(formData.get("date") || "");
+  const amountRaw = String(formData.get("amount") || "").trim();
+  const amount = Number(amountRaw);
+  const comment = String(formData.get("comment") || "").trim() || null;
+
+  if (!date || isNaN(Date.parse(date)) || !amountRaw || isNaN(amount) || amount <= 0) {
+    redirect(`/admin/location-finances?error=invalid`);
+  }
+
+  const studios = await db
+    .select({ id: locations.id })
+    .from(locations)
+    .where(and(eq(locations.active, true), isNull(locations.archivedAt)))
+    .orderBy(locations.id);
+  if (studios.length === 0) redirect(`/admin/location-finances?error=no_studios`);
+
+  const totalCents = Math.round(amount * 100);
+  const base = Math.floor(totalCents / studios.length);
+  const remainder = totalCents - base * studios.length;
+
+  const inserted = await db
+    .insert(locationExpenses)
+    .values(
+      studios.map((studio, i) => ({
+        locationId: studio.id,
+        date,
+        category: SHARED_INSURANCE_CATEGORY,
+        amountCents: base + (i < remainder ? 1 : 0),
+        comment,
+      }))
+    )
+    .returning({ id: locationExpenses.id });
+
+  await logAudit({
+    actorId: admin.userId,
+    actorName: admin.name,
+    action: "add_shared_insurance_expense",
+    targetType: "location_expense",
+    targetId: inserted[0]?.id,
+    details: { date, totalCents, studioIds: studios.map((s) => s.id), expenseIds: inserted.map((e) => e.id) },
+  });
+
+  revalidatePath("/admin/location-finances");
+  redirect(`/admin/location-finances?saved=1`);
+}
+
 export async function deleteLocationExpense(formData: FormData) {
   const admin = await requireAdmin();
   const id = Number(formData.get("id"));
   if (!id) return;
-  await db.delete(locationExpenses).where(eq(locationExpenses.id, id));
-  await logAudit({ actorId: admin.userId, actorName: admin.name, action: "delete_location_expense", targetType: "location_expense", targetId: id });
+  const expense = await db.query.locationExpenses.findFirst({ where: eq(locationExpenses.id, id) });
+  if (!expense) return;
+  // A shared (all-studio) expense is one entry split into several rows —
+  // deleting any share removes the whole entry so the split never goes
+  // lopsided. A regular expense just matches itself here.
+  const deleted = await db
+    .delete(locationExpenses)
+    .where(
+      and(
+        eq(locationExpenses.createdAt, expense.createdAt),
+        eq(locationExpenses.category, expense.category),
+        eq(locationExpenses.date, expense.date)
+      )
+    )
+    .returning({ id: locationExpenses.id });
+  await logAudit({
+    actorId: admin.userId,
+    actorName: admin.name,
+    action: "delete_location_expense",
+    targetType: "location_expense",
+    targetId: id,
+    details: deleted.length > 1 ? { deletedIds: deleted.map((d) => d.id) } : undefined,
+  });
   revalidatePath("/admin/location-finances");
   redirect(`/admin/location-finances?saved=1`);
 }

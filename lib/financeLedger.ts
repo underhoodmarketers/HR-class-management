@@ -13,6 +13,7 @@ export type LedgerRow = {
   revenueId?: number; // present only for deletable manual revenue rows
   customerId?: number; // present only for rows tied to a real customer account
   category?: string; // present only on Expense rows — the manual category, or "Instructor" for live-computed pay
+  sharedAcross?: number; // present only on a share of an expense split across several studios (e.g. insurance)
 };
 
 // Some imported sheet comments have embedded newlines — collapse to a
@@ -102,6 +103,15 @@ export async function getLocationLedgers() {
     }
   }
 
+  // An expense entered once for every studio (e.g. insurance) is stored as
+  // one row per studio, all written in the same INSERT — so same createdAt,
+  // category and date. Count each group so its shares can say so.
+  const expenseGroupKey = (e: (typeof expenses)[number]) => `${e.createdAt.getTime()}|${e.category}|${e.date}`;
+  const expenseGroupSize = new Map<string, number>();
+  for (const e of expenses) {
+    expenseGroupSize.set(expenseGroupKey(e), (expenseGroupSize.get(expenseGroupKey(e)) ?? 0) + 1);
+  }
+
   const rows = allLocations
     .map((location) => {
       const ledger: LedgerRow[] = [];
@@ -151,13 +161,19 @@ export async function getLocationLedgers() {
         });
       }
       for (const e of expenses.filter((e) => e.locationId === location.id)) {
+        const groupSize = expenseGroupSize.get(expenseGroupKey(e)) ?? 1;
         ledger.push({
           date: fromStudioTime(`${e.date}T12:00`),
           type: "Expense",
-          description: clean(e.category + (e.comment ? ` — ${e.comment}` : "")),
+          description: clean(
+            e.category +
+              (e.comment ? ` — ${e.comment}` : "") +
+              (groupSize > 1 ? ` (split across ${groupSize} studios)` : "")
+          ),
           amountCents: -e.amountCents,
           expenseId: e.id,
           category: e.category,
+          ...(groupSize > 1 ? { sharedAcross: groupSize } : {}),
         });
       }
 

@@ -23,6 +23,10 @@ export const INSTRUCTOR_RATE_CENTS = 2500;
 // name since packages have no dedicated "type" field.
 export const DROP_IN_PACKAGE_NAME = "Drop-In (1 Class)";
 
+// Category for an insurance bill entered once on the finances page and
+// split evenly across every active studio (see addSharedInsuranceExpense).
+export const SHARED_INSURANCE_CATEGORY = "Insurance";
+
 // Stripe's standard US card rate.
 const STRIPE_PERCENT = 0.029;
 const STRIPE_FIXED_CENTS = 30;
