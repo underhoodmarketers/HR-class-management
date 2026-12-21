@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { locations } from "@/db/schema";
 import {
   addLocationExpense,
-  addSharedInsuranceExpense,
+  addSharedExpense,
   deleteLocationExpense,
   addLocationRevenue,
   deleteLocationRevenue,
@@ -125,6 +125,14 @@ export default async function LocationFinancesPage({
   // this same studio tab and filters, not the default first studio.
   const returnTo = buildUrl(baseParams, {});
 
+  // Every manual expense category used at any studio, offered as
+  // suggestions on the shared-expense form (still free text).
+  const knownExpenseCategories = [
+    ...new Set(
+      rows.flatMap((r) => r.ledger.filter((row) => row.expenseId && row.category).map((row) => row.category as string))
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+
   function SortHeader({ field, label, className }: { field: SortField; label: string; className?: string }) {
     const isActive = sortField === field;
     const nextDir = isActive && sortDir === "asc" ? "desc" : "asc";
@@ -184,13 +192,14 @@ export default async function LocationFinancesPage({
       </div>
 
       {activeStudios.length > 0 ? (
-        <form action={addSharedInsuranceExpense} className="card p-5">
+        <form action={addSharedExpense} className="card p-5">
           <input type="hidden" name="returnTo" value={returnTo} />
           <div className="mb-3">
-            <p className="font-600">Insurance — all studios</p>
+            <p className="font-600">Shared expense — all studios</p>
             <p className="text-sm text-ink/50">
-              Enter the full bill once. It&apos;s split evenly across{" "}
-              {activeStudios.map((l) => l.name).join(", ")} as an Insurance expense on each.
+              For a bill that covers every studio (insurance, software, shared ads…). Enter the full amount
+              once — it&apos;s split evenly across {activeStudios.map((l) => l.name).join(", ")} under the
+              category you choose.
             </p>
           </div>
           <div className="flex flex-wrap items-end gap-2">
@@ -198,16 +207,32 @@ export default async function LocationFinancesPage({
               <label className="label">Date</label>
               <input type="date" name="date" required className="input py-1.5 text-sm" />
             </div>
+            <div>
+              <label className="label">Category</label>
+              <input
+                name="category"
+                list="shared-expense-categories"
+                defaultValue="Insurance"
+                placeholder="Insurance, Software…"
+                required
+                className="input py-1.5 text-sm"
+              />
+              <datalist id="shared-expense-categories">
+                {knownExpenseCategories.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </div>
             <div className="w-32">
               <label className="label">Total amount</label>
               <input type="number" name="amount" step="0.01" min="0.01" required className="input py-1.5 text-sm" />
             </div>
             <div className="flex-1 min-w-[160px]">
               <label className="label">Note</label>
-              <input name="comment" placeholder="Policy, provider, period…" className="input py-1.5 text-sm" />
+              <input name="comment" placeholder="Vendor, period…" className="input py-1.5 text-sm" />
             </div>
             <button type="submit" className="btn-subtle px-4 py-1.5 text-sm">
-              Add insurance (split {activeStudios.length} ways)
+              Add shared expense (split {activeStudios.length} ways)
             </button>
           </div>
         </form>

@@ -47,7 +47,6 @@ import {
   studioClock,
   withStudioClock,
   DROP_IN_PACKAGE_NAME,
-  SHARED_INSURANCE_CATEGORY,
 } from "@/lib/utils";
 import { randomUUID } from "crypto";
 import { stripe, stripeConfigured } from "@/lib/stripe";
@@ -1772,21 +1771,23 @@ export async function addLocationExpense(formData: FormData) {
 }
 
 /**
- * One insurance bill that covers every studio — entered once as a total and
- * split evenly (to the cent) into one "Insurance" expense row per active
- * studio, so each studio's net carries its share. All shares are written in
- * a single INSERT, so they share the same createdAt — that (plus category
- * and date) is what ties them together as one entry for deletion and for
- * the "split across N studios" label in the ledger.
+ * One bill that covers every studio (insurance, software, shared
+ * advertising, …) — entered once as a total with a category and split
+ * evenly (to the cent) into one expense row per active studio, so each
+ * studio's net carries its share. All shares are written in a single
+ * INSERT, so they share the same createdAt — that (plus category and date)
+ * is what ties them together as one entry for deletion and for the "split
+ * across N studios" label in the ledger.
  */
-export async function addSharedInsuranceExpense(formData: FormData) {
+export async function addSharedExpense(formData: FormData) {
   const admin = await requireAdmin();
   const date = String(formData.get("date") || "");
   const amountRaw = String(formData.get("amount") || "").trim();
   const amount = Number(amountRaw);
   const comment = String(formData.get("comment") || "").trim() || null;
+  const category = String(formData.get("category") || "").trim();
 
-  if (!date || isNaN(Date.parse(date)) || !amountRaw || isNaN(amount) || amount <= 0) {
+  if (!date || isNaN(Date.parse(date)) || !category || !amountRaw || isNaN(amount) || amount <= 0) {
     redirect(financesRedirectUrl(formData, "error=invalid"));
   }
 
@@ -1807,7 +1808,7 @@ export async function addSharedInsuranceExpense(formData: FormData) {
       studios.map((studio, i) => ({
         locationId: studio.id,
         date,
-        category: SHARED_INSURANCE_CATEGORY,
+        category,
         amountCents: base + (i < remainder ? 1 : 0),
         comment,
       }))
@@ -1817,10 +1818,10 @@ export async function addSharedInsuranceExpense(formData: FormData) {
   await logAudit({
     actorId: admin.userId,
     actorName: admin.name,
-    action: "add_shared_insurance_expense",
+    action: "add_shared_expense",
     targetType: "location_expense",
     targetId: inserted[0]?.id,
-    details: { date, totalCents, studioIds: studios.map((s) => s.id), expenseIds: inserted.map((e) => e.id) },
+    details: { date, category, totalCents, studioIds: studios.map((s) => s.id), expenseIds: inserted.map((e) => e.id) },
   });
 
   revalidatePath("/admin/location-finances");
