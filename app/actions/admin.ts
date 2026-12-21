@@ -1712,6 +1712,26 @@ export async function markInstructorPayout(formData: FormData) {
 }
 
 // ---------- Location finances ----------
+/**
+ * Where to send the admin after a finances action — back to the studio tab
+ * (and filters/sort) they were on, carried in a hidden "returnTo" field,
+ * instead of the bare page, which defaults to the first studio. Only
+ * same-page URLs are honored; any old saved/error flag is replaced.
+ */
+function financesRedirectUrl(formData: FormData, flag: string): string {
+  const base = "/admin/location-finances";
+  const returnTo = String(formData.get("returnTo") || "");
+  const params =
+    returnTo === base || returnTo.startsWith(`${base}?`)
+      ? new URLSearchParams(returnTo.slice(base.length + 1))
+      : new URLSearchParams();
+  params.delete("saved");
+  params.delete("error");
+  const [key, value] = flag.split("=");
+  params.set(key, value);
+  return `${base}?${params.toString()}`;
+}
+
 export async function addLocationExpense(formData: FormData) {
   const admin = await requireAdmin();
   const locationId = Number(formData.get("locationId"));
@@ -1724,7 +1744,7 @@ export async function addLocationExpense(formData: FormData) {
   const invalid =
     !locationId || !date || isNaN(Date.parse(date)) || !category || !amountRaw || isNaN(amount) || amount <= 0;
   if (invalid) {
-    redirect(`/admin/location-finances?error=invalid`);
+    redirect(financesRedirectUrl(formData, "error=invalid"));
   }
 
   const [expense] = await db
@@ -1748,7 +1768,7 @@ export async function addLocationExpense(formData: FormData) {
   });
 
   revalidatePath("/admin/location-finances");
-  redirect(`/admin/location-finances?saved=1`);
+  redirect(financesRedirectUrl(formData, "saved=1"));
 }
 
 /**
@@ -1767,7 +1787,7 @@ export async function addSharedInsuranceExpense(formData: FormData) {
   const comment = String(formData.get("comment") || "").trim() || null;
 
   if (!date || isNaN(Date.parse(date)) || !amountRaw || isNaN(amount) || amount <= 0) {
-    redirect(`/admin/location-finances?error=invalid`);
+    redirect(financesRedirectUrl(formData, "error=invalid"));
   }
 
   const studios = await db
@@ -1775,7 +1795,7 @@ export async function addSharedInsuranceExpense(formData: FormData) {
     .from(locations)
     .where(and(eq(locations.active, true), isNull(locations.archivedAt)))
     .orderBy(locations.id);
-  if (studios.length === 0) redirect(`/admin/location-finances?error=no_studios`);
+  if (studios.length === 0) redirect(financesRedirectUrl(formData, "error=no_studios"));
 
   const totalCents = Math.round(amount * 100);
   const base = Math.floor(totalCents / studios.length);
@@ -1804,7 +1824,7 @@ export async function addSharedInsuranceExpense(formData: FormData) {
   });
 
   revalidatePath("/admin/location-finances");
-  redirect(`/admin/location-finances?saved=1`);
+  redirect(financesRedirectUrl(formData, "saved=1"));
 }
 
 export async function deleteLocationExpense(formData: FormData) {
@@ -1835,7 +1855,7 @@ export async function deleteLocationExpense(formData: FormData) {
     details: deleted.length > 1 ? { deletedIds: deleted.map((d) => d.id) } : undefined,
   });
   revalidatePath("/admin/location-finances");
-  redirect(`/admin/location-finances?saved=1`);
+  redirect(financesRedirectUrl(formData, "saved=1"));
 }
 
 // Manual revenue entries — cash payments, ClassPass/Wellhub payouts, or
@@ -1853,7 +1873,7 @@ export async function addLocationRevenue(formData: FormData) {
   const invalid =
     !locationId || !date || isNaN(Date.parse(date)) || !customerName || !amountRaw || isNaN(amount) || amount <= 0;
   if (invalid) {
-    redirect(`/admin/location-finances?error=invalid`);
+    redirect(financesRedirectUrl(formData, "error=invalid"));
   }
 
   const [revenue] = await db
@@ -1877,7 +1897,7 @@ export async function addLocationRevenue(formData: FormData) {
   });
 
   revalidatePath("/admin/location-finances");
-  redirect(`/admin/location-finances?saved=1`);
+  redirect(financesRedirectUrl(formData, "saved=1"));
 }
 
 export async function deleteLocationRevenue(formData: FormData) {
@@ -1887,7 +1907,7 @@ export async function deleteLocationRevenue(formData: FormData) {
   await db.delete(locationRevenueHistory).where(eq(locationRevenueHistory.id, id));
   await logAudit({ actorId: admin.userId, actorName: admin.name, action: "delete_location_revenue", targetType: "location_revenue", targetId: id });
   revalidatePath("/admin/location-finances");
-  redirect(`/admin/location-finances?saved=1`);
+  redirect(financesRedirectUrl(formData, "saved=1"));
 }
 
 // ---------- Bulk email ----------

@@ -121,6 +121,9 @@ export default async function LocationFinancesPage({
   const filtersActive = typeFilter !== "all" || q.length > 0;
 
   const baseParams = { loc: String(activeLocationId ?? ""), sort: sortField, dir: sortDir, type: typeFilter, q: searchParams.q };
+  // Sent with every add/delete so the action can bring the admin back to
+  // this same studio tab and filters, not the default first studio.
+  const returnTo = buildUrl(baseParams, {});
 
   function SortHeader({ field, label, className }: { field: SortField; label: string; className?: string }) {
     const isActive = sortField === field;
@@ -182,6 +185,7 @@ export default async function LocationFinancesPage({
 
       {activeStudios.length > 0 ? (
         <form action={addSharedInsuranceExpense} className="card p-5">
+          <input type="hidden" name="returnTo" value={returnTo} />
           <div className="mb-3">
             <p className="font-600">Insurance — all studios</p>
             <p className="text-sm text-ink/50">
@@ -341,6 +345,7 @@ export default async function LocationFinancesPage({
                             <ConfirmDeleteButton
                               id={row.expenseId}
                               action={deleteLocationExpense}
+                              extraFields={{ returnTo }}
                               confirmText={
                                 row.sharedAcross
                                   ? `Delete this ${row.category ?? "shared"} expense from all ${row.sharedAcross} studios (${formatMoney(-row.amountCents)} each)?`
@@ -352,6 +357,7 @@ export default async function LocationFinancesPage({
                             <ConfirmDeleteButton
                               id={row.revenueId}
                               action={deleteLocationRevenue}
+                              extraFields={{ returnTo }}
                               confirmText={`Delete this revenue entry (${formatMoney(row.amountCents)})?`}
                               className="text-xs text-red-600 hover:underline"
                             />
@@ -387,6 +393,7 @@ export default async function LocationFinancesPage({
               </div>
 
               <form action={addLocationRevenue} className="flex flex-wrap items-end gap-2 border-t border-ink/5 p-5">
+                <input type="hidden" name="returnTo" value={returnTo} />
                 <input type="hidden" name="locationId" value={active.location.id} />
                 <div>
                   <label className="label">Date</label>
@@ -415,6 +422,7 @@ export default async function LocationFinancesPage({
               </form>
 
               <form action={addLocationExpense} className="flex flex-wrap items-end gap-2 border-t border-ink/5 p-5">
+                <input type="hidden" name="returnTo" value={returnTo} />
                 <input type="hidden" name="locationId" value={active.location.id} />
                 <div>
                   <label className="label">Date</label>
