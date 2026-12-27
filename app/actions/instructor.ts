@@ -6,7 +6,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { bookings, classSessions, instructorLocations, memberships, users, userLocations } from "@/db/schema";
 import { requireInstructor } from "@/lib/guards";
-import { getActiveMembership } from "@/lib/queries";
+import { getActiveMembership, closeDropInForClass } from "@/lib/queries";
 import { getHeldSeatCounts } from "@/lib/dropInClasses";
 import { sendBulkEmail, sendSingleEmail } from "@/lib/email";
 import { DROP_IN_PACKAGE_NAME } from "@/lib/utils";
@@ -47,12 +47,16 @@ export async function instructorBookClass(formData: FormData) {
   if (bookedCount + heldCount >= classSession.capacity) return;
 
   // No package, or no credits left on it, means this customer can't be
-  // booked at all.
-  const active = await getActiveMembership(userId);
+  // booked at all. Same date rules as any other booking: a not-yet-started
+  // package covers classes on/after its start date, and a Drop-In only
+  // covers a class inside its own window.
+  const active = await getActiveMembership(userId, { requireStarted: false });
   if (!active) return;
+  if (classSession.startsAt < active.membership.startsAt) return;
 
   const membershipId = active.membership.id;
   const isDropIn = active.membership.package.name === DROP_IN_PACKAGE_NAME;
+  if (isDropIn && classSession.startsAt > active.membership.endsAt) return;
   const user = await db.query.users.findFirst({
     where: eq(users.id, userId),
     columns: { makeupCredits: true },
@@ -90,6 +94,8 @@ export async function instructorBookClass(formData: FormData) {
       .update(memberships)
       .set({ creditsRemaining: sql`${memberships.creditsRemaining} - 1` })
       .where(eq(memberships.id, active.membership.id));
+    // A Drop-In is used up by its one class — same as staff/customer booking.
+    if (isDropIn) await closeDropInForClass(active.membership.id, classSession.endsAt);
   }
 
   revalidatePath("/instructor/schedule");

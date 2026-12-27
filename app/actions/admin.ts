@@ -474,8 +474,12 @@ export async function adminBookClass(formData: FormData) {
 
   // No package, or no credits left on it, means this customer can't be
   // booked at all — admins can't put a class on someone's tab anymore.
-  const active = await getActiveMembership(userId);
+  // Same rule as a customer booking themselves: a package that hasn't
+  // started yet (e.g. a trial week starting next Monday) can be booked
+  // ahead, but only for classes on/after its own start date.
+  const active = await getActiveMembership(userId, { requireStarted: false });
   if (!active) return;
+  if (classSession.startsAt < active.membership.startsAt) return;
 
   const membershipId = active.membership.id;
   // A Drop-In is a standalone single class — never draws from the makeup pool.

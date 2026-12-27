@@ -94,7 +94,7 @@ export default async function InstructorSchedulePage({
       }),
       db.query.memberships.findMany({
         where: and(eq(memberships.status, "active"), gt(memberships.endsAt, now)),
-        columns: { userId: true, creditsRemaining: true },
+        columns: { userId: true, creditsRemaining: true, startsAt: true, endsAt: true },
         with: { package: { columns: { name: true } } },
         orderBy: [desc(memberships.endsAt)],
       }),
@@ -109,34 +109,33 @@ export default async function InstructorSchedulePage({
   const myLocationIdSet = new Set(myLocationIds);
   const myCustomers = customers.filter((c) => c.locations.some((l) => myLocationIdSet.has(l.locationId)));
 
-  // Latest-ending active membership per customer — mirrors getActiveMembership.
-  const activeByUser = new Map<number, { creditsRemaining: number | null; isDropIn: boolean }>();
+  // Each customer's active memberships, latest-ending first. Who can be added
+  // to a class depends on THAT class's date — mirrors instructorBookClass: a
+  // package that hasn't started yet covers classes on/after its start, and a
+  // Drop-In only a class inside its own window.
+  const membershipsByUser = new Map<number, typeof activeMembershipRows>();
   for (const m of activeMembershipRows) {
-    if (!activeByUser.has(m.userId)) {
-      activeByUser.set(m.userId, {
-        creditsRemaining: m.creditsRemaining,
-        isDropIn: m.package.name === DROP_IN_PACKAGE_NAME,
-      });
-    }
+    membershipsByUser.set(m.userId, [...(membershipsByUser.get(m.userId) ?? []), m]);
   }
-  const creditInfoByUser = new Map(
-    customers.map((c) => {
-      const active = activeByUser.get(c.id);
-      const hasRegularCredit = active
-        ? active.creditsRemaining === null || active.creditsRemaining > 0
-        : false;
-      const hasMakeupCredit = Boolean(active) && !active!.isDropIn && c.makeupCredits > 0;
-      return [
-        c.id,
-        {
-          hasCredits: hasRegularCredit || hasMakeupCredit,
-          hasRegularCredit,
-          hasMakeupCredit,
-          makeupCredits: c.makeupCredits,
-        },
-      ];
-    })
-  );
+  const customerById = new Map(customers.map((c) => [c.id, c]));
+  const creditInfoFor = (userId: number, classStartsAt: Date) => {
+    const covering = (membershipsByUser.get(userId) ?? []).find((m) => {
+      const isDropIn = m.package.name === DROP_IN_PACKAGE_NAME;
+      return classStartsAt >= m.startsAt && (!isDropIn || classStartsAt <= m.endsAt);
+    });
+    const isDropIn = covering?.package.name === DROP_IN_PACKAGE_NAME;
+    const makeupCredits = customerById.get(userId)?.makeupCredits ?? 0;
+    const hasRegularCredit = covering
+      ? covering.creditsRemaining === null || covering.creditsRemaining > 0
+      : false;
+    const hasMakeupCredit = Boolean(covering) && !isDropIn && makeupCredits > 0;
+    return {
+      hasCredits: hasRegularCredit || hasMakeupCredit,
+      hasRegularCredit,
+      hasMakeupCredit,
+      makeupCredits,
+    };
+  };
 
   const byDay = new Map<string, typeof gridSessions>();
   for (const s of gridSessions) {
@@ -207,7 +206,7 @@ export default async function InstructorSchedulePage({
                         )
                     )
                     .map((c) => {
-                      const info = creditInfoByUser.get(c.id);
+                      const info = creditInfoFor(c.id, upNext.startsAt);
                       return {
                         id: c.id,
                         name: c.name,
@@ -372,7 +371,7 @@ export default async function InstructorSchedulePage({
                             )
                         )
                         .map((c) => {
-                          const info = creditInfoByUser.get(c.id);
+                          const info = creditInfoFor(c.id, s.startsAt);
                           return {
                             id: c.id,
                             name: c.name,

@@ -37,7 +37,7 @@ export default async function SessionDetailPage({
     }),
     db.query.memberships.findMany({
       where: and(eq(memberships.status, "active"), gt(memberships.endsAt, now)),
-      columns: { userId: true, creditsRemaining: true },
+      columns: { userId: true, creditsRemaining: true, startsAt: true, endsAt: true },
       with: { package: { columns: { name: true } } },
       orderBy: [desc(memberships.endsAt)],
     }),
@@ -45,9 +45,16 @@ export default async function SessionDetailPage({
 
   if (!session) notFound();
 
-  // Latest-ending active membership per customer — mirrors getActiveMembership.
+  // Latest-ending active membership per customer that covers THIS class's
+  // date — mirrors what adminBookClass accepts: a package that hasn't
+  // started yet counts for classes on/after its start, and a Drop-In only
+  // for a class inside its own window.
   const activeByUser = new Map<number, { creditsRemaining: number | null; isDropIn: boolean }>();
   for (const m of activeMembershipRows) {
+    const isDropIn = m.package.name === DROP_IN_PACKAGE_NAME;
+    const coversClass =
+      session.startsAt >= m.startsAt && (!isDropIn || session.startsAt <= m.endsAt);
+    if (!coversClass) continue;
     if (!activeByUser.has(m.userId)) {
       activeByUser.set(m.userId, {
         creditsRemaining: m.creditsRemaining,
