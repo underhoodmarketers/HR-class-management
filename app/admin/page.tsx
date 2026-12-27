@@ -10,17 +10,24 @@ export const dynamic = "force-dynamic";
 const emailErrorMessages: Record<string, string> = {
   email_invalid: "Fill in a subject and a message.",
   email_no_recipients: "No customers match that filter.",
+  email_no_customer: "Pick the customer to email from the list.",
 };
 
 export default async function AdminDashboard({
   searchParams,
 }: {
-  searchParams: { error?: string; email_sent?: string };
+  searchParams: { error?: string; email_sent?: string; email_sent_to?: string };
 }) {
   const now = new Date();
 
-  const [[{ value: customerCount }], [{ value: activeMembers }], upcoming, allLocations, customersByLocation] =
-    await Promise.all([
+  const [
+    [{ value: customerCount }],
+    [{ value: activeMembers }],
+    upcoming,
+    allLocations,
+    customersByLocation,
+    customerDirectory,
+  ] = await Promise.all([
       db.select({ value: count() }).from(users).where(eq(users.role, "customer")),
       db
         .select({ value: count() })
@@ -39,6 +46,12 @@ export default async function AdminDashboard({
         .innerJoin(users, eq(users.id, userLocations.userId))
         .where(eq(users.role, "customer"))
         .groupBy(userLocations.locationId),
+      // For picking one customer to email.
+      db
+        .select({ id: users.id, name: users.name, email: users.email })
+        .from(users)
+        .where(eq(users.role, "customer"))
+        .orderBy(users.name),
     ]);
 
   const stats = [
@@ -57,6 +70,8 @@ export default async function AdminDashboard({
   const banner =
     searchParams.error && emailErrorMessages[searchParams.error]
       ? { tone: "error" as const, text: emailErrorMessages[searchParams.error] }
+      : searchParams.email_sent_to
+      ? { tone: "ok" as const, text: `Email sent to ${searchParams.email_sent_to}.` }
       : searchParams.email_sent
       ? { tone: "ok" as const, text: `Email sent to ${searchParams.email_sent} customer${searchParams.email_sent === "1" ? "" : "s"}.` }
       : null;
@@ -130,7 +145,7 @@ export default async function AdminDashboard({
 
       <div className="card p-6">
         <h2 className="mb-4 font-600">Email customers</h2>
-        <AdminBulkEmailForm studios={studioOptions} totalCount={customerCount} />
+        <AdminBulkEmailForm studios={studioOptions} totalCount={customerCount} customers={customerDirectory} />
       </div>
     </div>
   );

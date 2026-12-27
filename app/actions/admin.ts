@@ -2032,6 +2032,29 @@ export async function sendAdminBulkEmail(formData: FormData) {
     redirect("/admin?error=email_invalid");
   }
 
+  // "One customer…" — a single email to just that person.
+  if (formData.get("audience") === "one") {
+    const customerId = Number(formData.get("customerId"));
+    const customer = customerId
+      ? await db.query.users.findFirst({
+          where: and(eq(users.id, customerId), eq(users.role, "customer")),
+          columns: { id: true, name: true, email: true },
+        })
+      : null;
+    if (!customer) redirect("/admin?error=email_no_customer");
+
+    await sendSingleEmail("Holistic Rhythm <team@myholisticrhythm.com>", customer.email, subject, body);
+    await logAudit({
+      actorId: admin.userId,
+      actorName: admin.name,
+      action: "send_admin_customer_email",
+      targetType: "customer",
+      targetId: customer.id,
+      details: { subject },
+    });
+    redirect(`/admin?email_sent_to=${encodeURIComponent(customer.name)}`);
+  }
+
   const customers = await db.query.users.findMany({
     where: locationId
       ? and(
