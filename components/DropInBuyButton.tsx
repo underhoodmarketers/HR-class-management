@@ -9,6 +9,7 @@ import {
 import { createEmbeddedCheckout, validatePromoCode, type FriendInvite } from "@/app/actions/checkout";
 import DropInLocationPicker from "@/components/DropInLocationPicker";
 import DropInClassPicker from "@/components/DropInClassPicker";
+import { validateFriendGroup, hasFriendErrors, type FriendFieldErrors } from "@/lib/friendInvite";
 
 const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
   ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
@@ -39,6 +40,7 @@ export default function DropInBuyButton({
   const [quantity, setQuantity] = useState(1);
   const [splitChoice, setSplitChoice] = useState<"self" | "friends" | null>(null);
   const [friends, setFriends] = useState<FriendInvite[]>([]);
+  const [friendErrors, setFriendErrors] = useState<FriendFieldErrors[]>([]);
 
   const [showPromoInput, setShowPromoInput] = useState(false);
   const [promoInput, setPromoInput] = useState("");
@@ -78,6 +80,8 @@ export default function DropInBuyButton({
 
   const updateFriend = (i: number, field: keyof FriendInvite, value: string) => {
     setFriends((prev) => prev.map((f, idx) => (idx === i ? { ...f, [field]: value } : f)));
+    // Clear that one field's message as soon as they start fixing it.
+    setFriendErrors((prev) => prev.map((e, idx) => (idx === i ? { ...e, [field]: undefined } : e)));
   };
 
   const handleContinueFromDetails = () => {
@@ -90,9 +94,10 @@ export default function DropInBuyButton({
       return;
     }
     if (splitChoice === "friends") {
-      const incomplete = friends.some((f) => !f.name.trim() || !f.phone.trim() || !f.email.trim());
-      if (incomplete) {
-        setDetailsError("Fill in each friend's name, phone, and email.");
+      const errors = validateFriendGroup(friends);
+      setFriendErrors(errors);
+      if (hasFriendErrors(errors)) {
+        setDetailsError("Check your friends' details below.");
         return;
       }
     }
@@ -127,6 +132,7 @@ export default function DropInBuyButton({
     setQuantity(1);
     setSplitChoice(null);
     setFriends([]);
+    setFriendErrors([]);
     setShowPromoInput(false);
     setPromoInput("");
     setPromoStatus(null);
@@ -240,35 +246,40 @@ export default function DropInBuyButton({
                 {splitChoice === "friends" ? (
                   <div className="space-y-3">
                     <p className="text-xs text-ink/50">
-                      Everyone goes to the class you picked above. You&apos;re booked in now; the other{" "}
-                      {friendSlots} each get an invite to sign the waiver, and their spot is saved until they
-                      accept.
+                      Everyone goes to the class you picked above. You&apos;re booked in when you pay;{" "}
+                      {friendSlots === 1 ? "your friend gets" : `each of your ${friendSlots} friends gets`} an
+                      email invite to set up their profile and sign the waiver, and{" "}
+                      {friendSlots === 1 ? "their" : "each"} spot is saved until they accept.
                     </p>
                     {friends.map((f, i) => (
                       <div key={i} className="space-y-2 rounded-xl border border-ink/10 p-3">
                         <p className="text-xs font-700 uppercase tracking-wide text-ink/40">
                           Friend {i + 1}
                         </p>
-                        <input
-                          value={f.name}
-                          onChange={(e) => updateFriend(i, "name", e.target.value)}
-                          placeholder="Full name"
-                          className="input"
-                        />
-                        <input
-                          value={f.phone}
-                          onChange={(e) => updateFriend(i, "phone", e.target.value)}
-                          placeholder="Phone"
-                          type="tel"
-                          className="input"
-                        />
-                        <input
-                          value={f.email}
-                          onChange={(e) => updateFriend(i, "email", e.target.value)}
-                          placeholder="Email (we'll send their invite here)"
-                          type="email"
-                          className="input"
-                        />
+                        {(
+                          [
+                            { field: "name", placeholder: "Full name", type: "text", autoComplete: "off", inputMode: undefined },
+                            { field: "phone", placeholder: "Phone, e.g. (469) 555-0123", type: "tel", autoComplete: "off", inputMode: "tel" },
+                            { field: "email", placeholder: "Email (we'll send their invite here)", type: "email", autoComplete: "off", inputMode: "email" },
+                          ] as const
+                        ).map(({ field, placeholder, type, autoComplete, inputMode }) => {
+                          const message = friendErrors[i]?.[field];
+                          return (
+                            <div key={field}>
+                              <input
+                                value={f[field]}
+                                onChange={(e) => updateFriend(i, field, e.target.value)}
+                                placeholder={placeholder}
+                                type={type}
+                                inputMode={inputMode}
+                                autoComplete={autoComplete}
+                                aria-invalid={message ? true : undefined}
+                                className={`input ${message ? "border-red-400 focus:border-red-500" : ""}`}
+                              />
+                              {message ? <p className="mt-1 text-xs text-red-600">{message}</p> : null}
+                            </div>
+                          );
+                        })}
                       </div>
                     ))}
                   </div>

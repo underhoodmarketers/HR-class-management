@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { classSessions, memberships, packages, users, userLocations, locations } from "@/db/schema";
 import { requireUser } from "@/lib/guards";
@@ -10,6 +10,7 @@ import { stripe, stripeConfigured } from "@/lib/stripe";
 import { stripeFeeCents, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 import { resolvePromoCode, promoClassWindowBounds } from "@/lib/promoCodes";
 import { listDropInClassOptions, validateDropInClass, type DropInClassOption } from "@/lib/dropInClasses";
+import { validateFriendGroup, formatPhone } from "@/lib/friendInvite";
 import {
   getLocationClassWeekdays,
   nearestMatchingDate,
@@ -205,12 +206,32 @@ export async function createEmbeddedCheckout(
     friends = [];
   } else {
     quantity = Math.min(Math.max(Math.trunc(quantity) || 1, 1), MAX_DROP_IN_QUANTITY);
-    friends = friends
-      .map((f) => ({ name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim().toLowerCase() }))
-      .filter((f) => f.name && f.phone && f.email);
+    friends = friends.map((f) => ({ name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim().toLowerCase() }));
     if (friends.length > quantity - 1) {
       return { error: "You can't invite more friends than Drop-Ins you're buying." };
     }
+    // Same rules the form shows inline — re-checked here since the invite
+    // email is the only way a friend ever gets their class.
+    const friendErrors = validateFriendGroup(friends, session.email);
+    const firstBad = friendErrors.findIndex((e) => Object.keys(e).length > 0);
+    if (firstBad !== -1) {
+      const e = friendErrors[firstBad];
+      return { error: `Friend ${firstBad + 1}: ${e.name ?? e.phone ?? e.email}` };
+    }
+    // Accepting an invite creates the friend's own account, so someone who
+    // already has one could never accept it — catch that before payment.
+    if (friends.length > 0) {
+      const existing = await db.query.users.findMany({
+        where: inArray(users.email, friends.map((f) => f.email)),
+        columns: { email: true },
+      });
+      if (existing.length > 0) {
+        return {
+          error: `${existing[0].email} already has an account with us — they can sign in and book their own Drop-In, or pick a different friend.`,
+        };
+      }
+    }
+    friends = friends.map((f) => ({ ...f, phone: formatPhone(f.phone) }));
   }
 
   // A Drop-In is bought for one specific class, booked as part of the
