@@ -6,6 +6,7 @@ import {
   createClassType,
 } from "@/app/actions/admin";
 import StudioRow from "@/components/StudioRow";
+import { getActiveMemberCountsByLocation } from "@/lib/studioSpots";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,7 @@ export default async function LocationsPage({
   const pastByLocation = new Map(
     pastCounts.map((r) => [r.locationId, Number(r.total)])
   );
+  const activeMembersByLocation = await getActiveMemberCountsByLocation();
   const futureBookingsByLocation = new Map(
     futureBookingCounts.map((r) => [r.locationId, Number(r.total)])
   );
@@ -63,6 +65,8 @@ export default async function LocationsPage({
   const banner =
     searchParams.error === "name_required"
       ? { tone: "error" as const, text: "A studio needs a name." }
+      : searchParams.error === "cap_invalid"
+      ? { tone: "error" as const, text: "Member cap must be a whole number of 1 or more (or blank)." }
       : searchParams.saved
       ? { tone: "ok" as const, text: "Studio updated." }
       : searchParams.archived
@@ -133,6 +137,7 @@ export default async function LocationsPage({
                 futureClasses={futureByLocation.get(s.id) ?? 0}
                 pastClasses={pastByLocation.get(s.id) ?? 0}
                 futureBookings={futureBookingsByLocation.get(s.id) ?? 0}
+                activeMembers={activeMembersByLocation.get(s.id) ?? 0}
               />
             ))}
             {studios.length === 0 ? (

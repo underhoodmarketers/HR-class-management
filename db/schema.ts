@@ -51,6 +51,10 @@ export const locations = pgTable("locations", {
   address: text("address"),
   active: boolean("active").notNull().default(true),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
+  // How many active members this studio takes — the public website's
+  // "spots remaining" is this minus its current active members (see
+  // lib/studioSpots.ts). Null = not shown on the website.
+  registrationCap: integer("registration_cap"),
 });
 
 // ---------- Class types (e.g., Bollywood Zumba, Strength) ----------

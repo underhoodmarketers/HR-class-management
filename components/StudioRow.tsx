@@ -9,6 +9,7 @@ type Studio = {
   name: string;
   address: string | null;
   active: boolean;
+  registrationCap: number | null;
 };
 
 export default function StudioRow({
@@ -16,11 +17,13 @@ export default function StudioRow({
   futureClasses,
   pastClasses,
   futureBookings,
+  activeMembers,
 }: {
   studio: Studio;
   futureClasses: number;
   pastClasses: number;
   futureBookings: number;
+  activeMembers: number;
 }) {
   const [editing, setEditing] = useState(false);
 
@@ -47,6 +50,20 @@ export default function StudioRow({
               defaultValue={studio.address ?? ""}
               placeholder="Street, City, TX"
             />
+          </div>
+          <div>
+            <label className="label">Member cap (website &ldquo;spots remaining&rdquo;)</label>
+            <input
+              name="registrationCap"
+              type="number"
+              min={1}
+              className="input"
+              defaultValue={studio.registrationCap ?? ""}
+              placeholder="Leave blank to hide on the website"
+            />
+            <p className="mt-1 text-xs text-ink/40">
+              The website shows this minus the studio&apos;s active members ({activeMembers} right now).
+            </p>
           </div>
           <div className="flex gap-2">
             <SubmitButton className="btn-primary flex-1 py-2 text-sm">
@@ -111,6 +128,13 @@ export default function StudioRow({
               }`}
           {pastClasses > 0 ? ` · ${pastClasses} past` : ""}
         </p>
+        {studio.registrationCap ? (
+          <p className="mt-0.5 text-xs text-magenta-deep">
+            {activeMembers}/{studio.registrationCap} members ·{" "}
+            {Math.max(0, studio.registrationCap - activeMembers)} spot
+            {Math.max(0, studio.registrationCap - activeMembers) === 1 ? "" : "s"} left on the website
+          </p>
+        ) : null}
       </div>
 
       <div className="flex shrink-0 items-center gap-2">

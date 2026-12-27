@@ -744,14 +744,19 @@ export async function updateLocation(formData: FormData) {
   const id = Number(formData.get("id"));
   const name = String(formData.get("name") || "").trim();
   const address = String(formData.get("address") || "").trim();
+  const capRaw = String(formData.get("registrationCap") || "").trim();
+  const registrationCap = capRaw ? Math.trunc(Number(capRaw)) : null;
   if (!name) {
     redirect("/admin/locations?error=name_required");
   }
+  if (registrationCap !== null && (isNaN(registrationCap) || registrationCap < 1)) {
+    redirect("/admin/locations?error=cap_invalid");
+  }
   await db
     .update(locations)
-    .set({ name, address: address || null })
+    .set({ name, address: address || null, registrationCap })
     .where(eq(locations.id, id));
-  await logAudit({ actorId: admin.userId, actorName: admin.name, action: "update_location", targetType: "location", targetId: id, details: { name } });
+  await logAudit({ actorId: admin.userId, actorName: admin.name, action: "update_location", targetType: "location", targetId: id, details: { name, registrationCap } });
   revalidatePath("/admin/locations");
   redirect("/admin/locations?saved=1");
 }
