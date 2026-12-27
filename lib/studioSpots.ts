@@ -45,11 +45,14 @@ async function getActiveMemberRows() {
       locationId: locations.id,
       name: locations.name,
       cap: locations.registrationCap,
+      // Written as "locations"."id" explicitly: inside this select drizzle
+      // renders the locations.id column as a bare "id", which the subquery
+      // would resolve to users.id instead — silently counting 0 everywhere.
       activeMembers: sql<number>`(
         SELECT COUNT(DISTINCT u.id)::int
         FROM user_locations ul
         JOIN users u ON u.id = ul.user_id
-        WHERE ul.location_id = ${locations.id}
+        WHERE ul.location_id = ${sql.identifier("locations")}.${sql.identifier("id")}
           AND u.role = 'customer'
           AND EXISTS (
             SELECT 1 FROM memberships m
