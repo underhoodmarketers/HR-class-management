@@ -19,6 +19,8 @@ const SORT_LABELS: Record<SortField, string> = {
   membership: "Membership",
   start: "Start date",
   end: "End date",
+  signup: "Signed up",
+  promo: "Promo code",
 };
 
 function SortHeader({
@@ -136,6 +138,12 @@ export default async function CustomersPage({
               <th className="px-5 py-3 font-semibold">
                 <SortHeader field="end" activeSort={sort} activeDir={dir} searchParams={searchParams} />
               </th>
+              <th className="px-5 py-3 font-semibold">
+                <SortHeader field="promo" activeSort={sort} activeDir={dir} searchParams={searchParams} />
+              </th>
+              <th className="px-5 py-3 font-semibold">
+                <SortHeader field="signup" activeSort={sort} activeDir={dir} searchParams={searchParams} />
+              </th>
               <th className="px-5 py-3 font-semibold">Waiver</th>
               <th className="px-5 py-3 font-semibold"></th>
             </tr>
@@ -177,6 +185,14 @@ export default async function CustomersPage({
                   {c.current ? formatDay(c.current.endsAt) : "—"}
                 </td>
                 <td className="px-5 py-3">
+                  {c.promoCodesUsed ? (
+                    <span className="font-mono text-xs text-magenta-deep">{c.promoCodesUsed}</span>
+                  ) : (
+                    <span className="text-ink/30">—</span>
+                  )}
+                </td>
+                <td className="whitespace-nowrap px-5 py-3 text-ink/60">{formatDay(c.createdAt)}</td>
+                <td className="px-5 py-3">
                   {c.signatures.length ? (
                     <span className="badge bg-emerald-100 text-emerald-700">Signed</span>
                   ) : (
@@ -203,7 +219,7 @@ export default async function CustomersPage({
             ))}
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-5 py-8 text-center text-ink/40">
+                <td colSpan={10} className="px-5 py-8 text-center text-ink/40">
                   {customers.length === 0 ? "No customers yet." : "No customers match these filters."}
                 </td>
               </tr>

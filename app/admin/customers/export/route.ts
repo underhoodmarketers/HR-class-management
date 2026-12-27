@@ -15,6 +15,8 @@ const COLUMNS = [
   "Start date",
   "End date",
   "Waiver signed",
+  "Promo codes used",
+  "Signed up",
   "Makeup credits",
   "Credits owed",
 ];
@@ -39,6 +41,8 @@ export async function GET(req: NextRequest) {
     "Start date": c.current ? formatDay(c.current.startsAt) : "",
     "End date": c.current ? formatDay(c.current.endsAt) : "",
     "Waiver signed": c.signatures.length > 0 ? "Yes" : "No",
+    "Promo codes used": c.promoCodesUsed,
+    "Signed up": formatDay(c.createdAt),
     "Makeup credits": c.makeupCredits,
     "Credits owed": c.creditsOwed,
   }));

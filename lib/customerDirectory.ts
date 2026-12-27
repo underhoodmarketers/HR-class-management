@@ -3,7 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { locations, users } from "@/db/schema";
 
-export type SortField = "name" | "contact" | "studio" | "membership" | "start" | "end";
+export type SortField = "name" | "contact" | "studio" | "membership" | "start" | "end" | "signup" | "promo";
 
 export type CustomerFilters = {
   q?: string;
@@ -32,6 +32,10 @@ export async function getFilteredCustomers(filters: CustomerFilters) {
         },
         signatures: true,
         locations: { with: { location: true } },
+        promoRedemptions: {
+          with: { promoCode: { columns: { code: true } } },
+          orderBy: (r, { desc }) => [desc(r.redeemedAt)],
+        },
       },
     }),
     db
@@ -45,9 +49,10 @@ export async function getFilteredCustomers(filters: CustomerFilters) {
   const membershipFilter = filters.membership ?? "";
   const waiverFilter = filters.waiver ?? "";
   const sort: SortField = (
-    ["name", "contact", "studio", "membership", "start", "end"].includes(filters.sort ?? "")
+    ["name", "contact", "studio", "membership", "start", "end", "signup", "promo"].includes(filters.sort ?? "")
       ? filters.sort
-      : "name"
+      : // Newest signups first by default.
+        "signup"
   ) as SortField;
   const dir: "asc" | "desc" = filters.dir === "asc" ? "asc" : "desc";
 
@@ -58,7 +63,12 @@ export async function getFilteredCustomers(filters: CustomerFilters) {
     const current = c.memberships[0] ?? null;
     const isActive = current?.status === "active" && current.endsAt > now;
     const studioNames = c.locations.map((l) => l.location.name).join(", ");
-    return { ...c, current, isActive, studioNames };
+    // Every promo code this customer has redeemed at checkout, most recent
+    // first, each listed once. A code deleted from the app drops out.
+    const promoCodesUsed = [
+      ...new Set(c.promoRedemptions.map((r) => r.promoCode?.code).filter((code): code is string => Boolean(code))),
+    ].join(", ");
+    return { ...c, current, isActive, studioNames, promoCodesUsed };
   });
 
   let filtered = withCurrent.filter((c) => {
@@ -88,8 +98,19 @@ export async function getFilteredCustomers(filters: CustomerFilters) {
     membership: (a, b) => (a.current?.package.name ?? "").localeCompare(b.current?.package.name ?? ""),
     start: (a, b) => (a.current?.startsAt.getTime() ?? 0) - (b.current?.startsAt.getTime() ?? 0),
     end: (a, b) => (a.current?.endsAt.getTime() ?? 0) - (b.current?.endsAt.getTime() ?? 0),
+    signup: (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+    // Customers with no code sort after those with one, either direction.
+    promo: (a, b) =>
+      !a.promoCodesUsed === !b.promoCodesUsed
+        ? a.promoCodesUsed.localeCompare(b.promoCodesUsed)
+        : a.promoCodesUsed
+        ? -1
+        : 1,
   };
-  filtered = [...filtered].sort((a, b) => (dir === "asc" ? cmp[sort](a, b) : -cmp[sort](a, b)));
+  filtered = [...filtered].sort((a, b) => {
+    if (sort === "promo" && !a.promoCodesUsed !== !b.promoCodesUsed) return cmp.promo(a, b);
+    return dir === "asc" ? cmp[sort](a, b) : -cmp[sort](a, b);
+  });
 
   return { customers, studios, filtered, sort, dir };
 }

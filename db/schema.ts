@@ -521,6 +521,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   locations: many(userLocations),
   zellePayments: many(zellePayments),
   payouts: many(instructorPayouts),
+  promoRedemptions: many(promoCodeRedemptions),
 }));
 
 export const instructorPayoutsRelations = relations(instructorPayouts, ({ one }) => ({
