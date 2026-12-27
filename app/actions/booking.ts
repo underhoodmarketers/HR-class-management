@@ -26,6 +26,9 @@ export async function bookClass(formData: FormData) {
   // A queued package can be pre-booked ahead for classes on/after its own
   // start date — just not for classes before it starts.
   if (classSession.startsAt < membership.startsAt) return;
+  // A Drop-In covers one class inside its own window (30 days, or a promo
+  // code's class window like a trial week) — not any class after it ends.
+  if (membership.package.name === DROP_IN_PACKAGE_NAME && classSession.startsAt > membership.endsAt) return;
 
   // Location must be allowed by the package (empty list = all studios).
   if (allowedLocationIds.length && !allowedLocationIds.includes(classSession.locationId)) {

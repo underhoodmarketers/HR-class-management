@@ -190,6 +190,11 @@ export async function createEmbeddedCheckout(
       locationIds: user?.locations.map((l) => l.locationId) ?? [],
     });
     if (!result.ok) return { error: result.error };
+    // A class-window code is a one-class trial for the buyer — not
+    // something to stretch across Drop-Ins split with friends.
+    if (result.classWindow && quantity > 1) {
+      return { error: "That code covers a single Drop-In class — buy just one to use it." };
+    }
     discounts = [{ promotion_code: result.stripePromotionCodeId }];
     appliedPromoCodeId = result.promoCodeId;
   }

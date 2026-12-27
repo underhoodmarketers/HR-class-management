@@ -171,7 +171,11 @@ export default async function SchedulePage({
           // A queued future package can be pre-booked ahead for classes
           // on/after its own start date — matches what bookClass allows.
           const bookable =
-            Boolean(active) && s.startsAt >= (active?.membership.startsAt ?? now) && hasCredits;
+            Boolean(active) &&
+            s.startsAt >= (active?.membership.startsAt ?? now) &&
+            // A Drop-In only covers classes inside its own window — matches bookClass.
+            !(isDropIn && active && s.startsAt > active.membership.endsAt) &&
+            hasCredits;
           return {
             id: s.id,
             classTypeName: s.classType.name,

@@ -3,11 +3,12 @@ import crypto from "crypto";
 import { eq } from "drizzle-orm";
 import Stripe from "stripe";
 import { db } from "@/db";
-import { memberships, packages, promoCodeRedemptions, users, dropInInvites } from "@/db/schema";
+import { memberships, packages, promoCodes, promoCodeRedemptions, users, dropInInvites } from "@/db/schema";
 import { stripe } from "@/lib/stripe";
 import { rolloverUnusedCredits, applyOwedCredits, computeMembershipWindow, type AttendanceSlot } from "@/lib/queries";
 import { sendPackagePurchaseEmail, sendDropInInviteEmail } from "@/lib/email";
-import { fromStudioTime } from "@/lib/utils";
+import { fromStudioTime, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
+import { promoClassWindowBounds } from "@/lib/promoCodes";
 import { logError } from "@/lib/logging";
 
 function parseSlots(raw: string | undefined): AttendanceSlot[] {
@@ -131,7 +132,7 @@ export async function POST(req: NextRequest) {
             ? fromStudioTime(`${checkout.metadata.startDate}T00:00`)
             : null;
           const slots = parseSlots(checkout.metadata?.slots);
-          const { startsAt, endsAt } = await computeMembershipWindow(
+          let { startsAt, endsAt } = await computeMembershipWindow(
             userId,
             pkg.durationDays,
             pkg.name,
@@ -139,6 +140,25 @@ export async function POST(req: NextRequest) {
             slots,
             pkg.credits
           );
+
+          // A Drop-In bought with a class-window promo code (e.g. a trial
+          // week) is only good for a class inside that window — so the
+          // membership runs exactly for it instead of the usual 30 days.
+          const checkoutPromoCodeId = Number(checkout.metadata?.promoCodeId);
+          let promoClassWindow = false;
+          if (checkoutPromoCodeId && pkg.name === DROP_IN_PACKAGE_NAME) {
+            const promo = await db.query.promoCodes.findFirst({
+              where: eq(promoCodes.id, checkoutPromoCodeId),
+              columns: { classWindowStart: true, classWindowEnd: true },
+            });
+            if (promo?.classWindowStart && promo.classWindowEnd) {
+              ({ startsAt, endsAt } = promoClassWindowBounds({
+                start: promo.classWindowStart,
+                end: promo.classWindowEnd,
+              }));
+              promoClassWindow = true;
+            }
+          }
 
           // A Drop-In bought in quantity > 1 can be split with friends —
           // each friend gets their own invite (and, once accepted, their
@@ -169,7 +189,7 @@ export async function POST(req: NextRequest) {
                 creditsRemaining,
                 startsAt,
                 endsAt,
-                startDateConfirmed: Boolean(requestedStartDate) || slots.length > 0,
+                startDateConfirmed: Boolean(requestedStartDate) || slots.length > 0 || promoClassWindow,
                 requestedSlots: slots.length > 0 ? JSON.stringify(slots) : null,
                 requestedStartDate: checkout.metadata?.startDate || null,
                 stripeSessionId: checkout.id,

@@ -399,10 +399,22 @@ export async function closeDropInForClass(membershipId: number, classEndsAt: Dat
  */
 export async function reopenDropIns(membershipIds: number[]): Promise<void> {
   if (membershipIds.length === 0) return;
+  // A Drop-In bought with a class-window promo code (e.g. a trial week)
+  // reopens for that same window — 11:59 PM studio time on its last day —
+  // not the usual durationDays from its start.
   await db.execute(sql`
     UPDATE memberships m
     SET status = 'active',
-        ends_at = m.starts_at + make_interval(days => p.duration_days - 1)
+        ends_at = COALESCE(
+          (
+            SELECT ((pc.class_window_end + time '23:59') AT TIME ZONE 'America/Chicago')
+            FROM promo_code_redemptions r
+            JOIN promo_codes pc ON pc.id = r.promo_code_id
+            WHERE r.membership_id = m.id AND pc.class_window_end IS NOT NULL
+            LIMIT 1
+          ),
+          m.starts_at + make_interval(days => p.duration_days - 1)
+        )
     FROM packages p
     WHERE p.id = m.package_id
       AND p.name = ${DROP_IN_PACKAGE_NAME}

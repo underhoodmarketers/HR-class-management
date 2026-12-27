@@ -2,8 +2,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { locations, packages, users } from "@/db/schema";
 import { stripe, stripeConfigured } from "@/lib/stripe";
-import { togglePromoCode, deletePromoCode } from "@/app/actions/admin";
-import { formatMoney } from "@/lib/utils";
+import { togglePromoCode, deletePromoCode, updatePromoCodeClassWindow } from "@/app/actions/admin";
+import { formatMoney, formatDay, fromStudioTime } from "@/lib/utils";
 import PromoCodeForm from "@/components/PromoCodeForm";
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
 
@@ -13,6 +13,7 @@ const errorMessages: Record<string, string> = {
   invalid: "Fill in a code and a valid discount.",
   duplicate: "That code is already in use. Try a different one.",
   stripe_not_configured: "Payments aren't set up yet. Please contact support.",
+  class_window: "Set both class dates (first on or before last), or clear both.",
 };
 
 function discountLabel(coupon: {
@@ -39,13 +40,15 @@ function discountLabel(coupon: {
 export default async function PromoCodesPage({
   searchParams,
 }: {
-  searchParams: { created?: string; error?: string };
+  searchParams: { created?: string; saved?: string; error?: string };
 }) {
   const banner =
     searchParams.error && errorMessages[searchParams.error]
       ? { tone: "error" as const, text: errorMessages[searchParams.error] }
       : searchParams.created
       ? { tone: "ok" as const, text: "Promo code created." }
+      : searchParams.saved
+      ? { tone: "ok" as const, text: "Saved." }
       : null;
 
   const [codes, allPackages, allLocations, allCustomers, ourPromoCodes] = await Promise.all([
@@ -76,6 +79,8 @@ export default async function PromoCodesPage({
       {
         appId: p.id,
         maxUsesPerCustomer: p.maxUsesPerCustomer,
+        classWindowStart: p.classWindowStart,
+        classWindowEnd: p.classWindowEnd,
         packages: p.packages.map((x) => x.package.name),
         locations: p.locations.map((x) => x.location.name),
         customers: p.customers.map((x) => x.user.name),
@@ -133,6 +138,11 @@ export default async function PromoCodesPage({
                   ours?.maxUsesPerCustomer
                     ? `Max ${ours.maxUsesPerCustomer} use${ours.maxUsesPerCustomer === 1 ? "" : "s"} per customer`
                     : null,
+                  ours?.classWindowStart && ours.classWindowEnd
+                    ? `Classes ${formatDay(fromStudioTime(`${ours.classWindowStart}T12:00`))} – ${formatDay(
+                        fromStudioTime(`${ours.classWindowEnd}T12:00`)
+                      )}`
+                    : null,
                 ].filter(Boolean);
                 return (
                   <div key={c.id} className="card flex items-center justify-between gap-3 p-5">
@@ -159,6 +169,37 @@ export default async function PromoCodesPage({
                       </p>
                       {restrictionParts.length > 0 ? (
                         <p className="mt-1 text-xs text-magenta-deep">{restrictionParts.join(" · ")}</p>
+                      ) : null}
+                      {ours ? (
+                        <details className="mt-2 text-xs">
+                          <summary className="cursor-pointer text-ink/50 hover:text-magenta-deep">
+                            {ours.classWindowStart ? "Edit class dates" : "Limit to class dates"}
+                          </summary>
+                          <form action={updatePromoCodeClassWindow} className="mt-2 flex flex-wrap items-end gap-2">
+                            <input type="hidden" name="id" value={ours.appId} />
+                            <input
+                              type="date"
+                              name="classWindowStart"
+                              defaultValue={ours.classWindowStart ?? ""}
+                              className="input py-1 text-xs"
+                              aria-label="Classes from"
+                            />
+                            <span className="pb-1.5 text-ink/40">to</span>
+                            <input
+                              type="date"
+                              name="classWindowEnd"
+                              defaultValue={ours.classWindowEnd ?? ""}
+                              className="input py-1 text-xs"
+                              aria-label="Classes until"
+                            />
+                            <button type="submit" className="btn-subtle px-3 py-1 text-xs">
+                              Save
+                            </button>
+                          </form>
+                          <p className="mt-1 text-ink/40">
+                            Clear both dates to remove the limit. Applies to purchases from now on.
+                          </p>
+                        </details>
                       ) : null}
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">

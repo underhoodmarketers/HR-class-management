@@ -411,6 +411,11 @@ export const promoCodes = pgTable("promo_codes", {
   // Stripe's own max_redemptions, which is a total pool shared across
   // everyone. Null = no per-customer limit.
   maxUsesPerCustomer: integer("max_uses_per_customer"),
+  // Optional class-date window (inclusive, studio-time calendar dates):
+  // a Drop-In bought with this code can only be used for one class taking
+  // place in this window, e.g. a "trial week" code. Both null = no window.
+  classWindowStart: date("class_window_start"),
+  classWindowEnd: date("class_window_end"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

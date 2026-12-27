@@ -475,6 +475,8 @@ export async function adminBookClass(formData: FormData) {
   const membershipId = active.membership.id;
   // A Drop-In is a standalone single class — never draws from the makeup pool.
   const isDropIn = active.membership.package.name === DROP_IN_PACKAGE_NAME;
+  // ...and only covers a class inside its own window (see bookClass).
+  if (isDropIn && classSession.startsAt > active.membership.endsAt) return;
   const user = await db.query.users.findFirst({
     where: eq(users.id, userId),
     columns: { makeupCredits: true },
@@ -894,9 +896,12 @@ export async function createPromoCode(formData: FormData) {
   const maxRedemptions = Number(formData.get("maxRedemptions") || 0);
   const maxUsesPerCustomerRaw = String(formData.get("maxUsesPerCustomer") || "").trim();
   const maxUsesPerCustomer = maxUsesPerCustomerRaw ? Number(maxUsesPerCustomerRaw) : null;
+  const classWindowStart = String(formData.get("classWindowStart") || "") || null;
+  const classWindowEnd = String(formData.get("classWindowEnd") || "") || null;
 
   const invalid =
     !code ||
+    !validClassWindow(classWindowStart, classWindowEnd) ||
     (discountType === "percent" && (!percentOff || percentOff <= 0 || percentOff > 100)) ||
     (discountType === "amount" && (!amountOff || amountOff <= 0)) ||
     (duration === "repeating" && (!durationMonths || durationMonths < 1)) ||
@@ -944,7 +949,14 @@ export async function createPromoCode(formData: FormData) {
 
   const [promoCode] = await db
     .insert(promoCodes)
-    .values({ code, stripeCouponId: couponId, stripePromotionCodeId: promotionCodeId, maxUsesPerCustomer })
+    .values({
+      code,
+      stripeCouponId: couponId,
+      stripePromotionCodeId: promotionCodeId,
+      maxUsesPerCustomer,
+      classWindowStart,
+      classWindowEnd,
+    })
     .returning();
 
   if (packageIds.length > 0) {
@@ -957,10 +969,46 @@ export async function createPromoCode(formData: FormData) {
     await db.insert(promoCodeLocations).values(locationIds.map((locationId) => ({ promoCodeId: promoCode.id, locationId })));
   }
 
-  await logAudit({ actorId: admin.userId, actorName: admin.name, action: "create_promo_code", targetType: "promo_code", targetId: promoCode.id, details: { code } });
+  await logAudit({ actorId: admin.userId, actorName: admin.name, action: "create_promo_code", targetType: "promo_code", targetId: promoCode.id, details: { code, classWindowStart, classWindowEnd } });
 
   revalidatePath("/admin/promo-codes");
   redirect("/admin/promo-codes?created=1");
+}
+
+/** Both dates set (start ≤ end) or both blank — a half-set window is invalid. */
+function validClassWindow(start: string | null, end: string | null): boolean {
+  if (!start && !end) return true;
+  if (!start || !end || isNaN(Date.parse(start)) || isNaN(Date.parse(end))) return false;
+  return start <= end;
+}
+
+/**
+ * Sets (or clears, with both dates blank) a promo code's class window —
+ * the dates a Drop-In bought with it can be used for. Only affects
+ * purchases made from now on; existing Drop-Ins keep their own dates.
+ */
+export async function updatePromoCodeClassWindow(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = Number(formData.get("id"));
+  const classWindowStart = String(formData.get("classWindowStart") || "") || null;
+  const classWindowEnd = String(formData.get("classWindowEnd") || "") || null;
+  if (!id) return;
+  if (!validClassWindow(classWindowStart, classWindowEnd)) {
+    redirect("/admin/promo-codes?error=class_window");
+  }
+
+  await db.update(promoCodes).set({ classWindowStart, classWindowEnd }).where(eq(promoCodes.id, id));
+  await logAudit({
+    actorId: admin.userId,
+    actorName: admin.name,
+    action: "update_promo_code_class_window",
+    targetType: "promo_code",
+    targetId: id,
+    details: { classWindowStart, classWindowEnd },
+  });
+
+  revalidatePath("/admin/promo-codes");
+  redirect("/admin/promo-codes?saved=1");
 }
 
 export async function togglePromoCode(formData: FormData) {

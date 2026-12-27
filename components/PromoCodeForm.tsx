@@ -156,6 +156,18 @@ export default function PromoCodeForm({
         </p>
       </div>
 
+      <div>
+        <label className="label">Class dates (optional)</label>
+        <div className="grid grid-cols-2 gap-3">
+          <input type="date" name="classWindowStart" className="input" aria-label="Classes from" />
+          <input type="date" name="classWindowEnd" className="input" aria-label="Classes until" />
+        </div>
+        <p className="mt-1.5 text-xs text-ink/40">
+          For a Drop-In code: the one class it buys must take place between these dates (e.g. a trial
+          week). Leave both blank for the usual 30 days.
+        </p>
+      </div>
+
       <div className="border-t border-ink/10 pt-4">
         <p className="mb-1 text-sm font-600">Restrictions</p>
         <p className="mb-3 text-xs text-ink/40">

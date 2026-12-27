@@ -3,7 +3,7 @@ import { and, count, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { promoCodes, promoCodeRedemptions } from "@/db/schema";
 import { stripe } from "./stripe";
-import { formatMoney } from "./utils";
+import { formatMoney, fromStudioTime, formatDay } from "./utils";
 import { logError } from "./logging";
 
 /**
@@ -18,7 +18,13 @@ export async function resolvePromoCode(
   rawCode: string,
   ctx: { userId: number; packageId: number; locationIds: number[] }
 ): Promise<
-  | { ok: true; promoCodeId: number; stripePromotionCodeId: string; label: string }
+  | {
+      ok: true;
+      promoCodeId: number;
+      stripePromotionCodeId: string;
+      label: string;
+      classWindow: { start: string; end: string } | null;
+    }
   | { ok: false; error: string }
 > {
   const code = rawCode.trim().toUpperCase();
@@ -41,6 +47,14 @@ export async function resolvePromoCode(
     !promo.locations.some((l) => ctx.locationIds.includes(l.locationId))
   ) {
     return { ok: false, error: "That code isn't valid for your studio." };
+  }
+
+  const classWindow =
+    promo.classWindowStart && promo.classWindowEnd
+      ? { start: promo.classWindowStart, end: promo.classWindowEnd }
+      : null;
+  if (classWindow && promoClassWindowBounds(classWindow).endsAt.getTime() <= Date.now()) {
+    return { ok: false, error: "That code was only for classes that have already passed." };
   }
 
   if (promo.maxUsesPerCustomer !== null) {
@@ -75,12 +89,35 @@ export async function resolvePromoCode(
   }
 
   const coupon = promotionCode.coupon;
-  const label =
+  const discount =
     coupon.percent_off != null
       ? `${coupon.percent_off}% off`
       : coupon.amount_off != null
       ? `${formatMoney(coupon.amount_off)} off`
       : "Discount applied";
+  const { startsAt, endsAt } = classWindow ? promoClassWindowBounds(classWindow) : { startsAt: null, endsAt: null };
+  const label =
+    classWindow && startsAt && endsAt
+      ? `${discount} · valid for one class ${formatDay(startsAt)} – ${formatDay(endsAt)}`
+      : discount;
 
-  return { ok: true, promoCodeId: promo.id, stripePromotionCodeId: promo.stripePromotionCodeId, label };
+  return {
+    ok: true,
+    promoCodeId: promo.id,
+    stripePromotionCodeId: promo.stripePromotionCodeId,
+    label,
+    classWindow,
+  };
+}
+
+/**
+ * A promo code's class window as real instants: midnight at the start of
+ * the first day through 11:59 PM on the last day, studio time — used as
+ * the Drop-In's startsAt/endsAt so booking only allows classes inside it.
+ */
+export function promoClassWindowBounds(window: { start: string; end: string }) {
+  return {
+    startsAt: fromStudioTime(`${window.start}T00:00`),
+    endsAt: fromStudioTime(`${window.end}T23:59`),
+  };
 }
