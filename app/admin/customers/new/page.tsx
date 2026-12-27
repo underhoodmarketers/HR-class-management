@@ -3,10 +3,12 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { locations } from "@/db/schema";
 import { createCustomer } from "@/app/actions/admin";
+import { CONTACT_ERROR_MESSAGES, PHONE_INPUT_PATTERN, PHONE_INPUT_TITLE } from "@/lib/contact";
 
 export const dynamic = "force-dynamic";
 
 const errorMessages: Record<string, string> = {
+  ...CONTACT_ERROR_MESSAGES,
   invalid:
     "Fill in name, email, phone, date of birth, preferred studio, an 8+ character password, and the waiver signer's name.",
   exists: "An account with that email already exists.",
@@ -54,7 +56,11 @@ export default async function NewCustomerPage({
             </div>
             <div>
               <label className="label">Phone</label>
-              <input name="phone" type="tel" required className="input" />
+              <input name="phone" type="tel"
+                inputMode="tel"
+                pattern={PHONE_INPUT_PATTERN}
+                title={PHONE_INPUT_TITLE}
+                placeholder="(469) 555-0123" required className="input" />
             </div>
           </div>
           <div>

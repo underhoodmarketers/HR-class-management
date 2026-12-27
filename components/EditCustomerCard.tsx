@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { updateCustomer } from "@/app/actions/admin";
 import { formatDob } from "@/lib/utils";
+import { PHONE_INPUT_PATTERN, PHONE_INPUT_TITLE } from "@/lib/contact";
 
 type Customer = {
   id: number;
@@ -53,7 +54,11 @@ export default function EditCustomerCard({
           </div>
           <div>
             <label className="label">Phone</label>
-            <input name="phone" type="tel" defaultValue={customer.phone ?? ""} required className="input" />
+            <input name="phone" type="tel"
+                inputMode="tel"
+                pattern={PHONE_INPUT_PATTERN}
+                title={PHONE_INPUT_TITLE}
+                placeholder="(469) 555-0123" defaultValue={customer.phone ?? ""} required className="input" />
           </div>
           <div>
             <label className="label">Date of birth</label>

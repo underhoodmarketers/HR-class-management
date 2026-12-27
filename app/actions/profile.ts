@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { users, userLocations } from "@/db/schema";
 import { requireUser } from "@/lib/guards";
 import { createSession } from "@/lib/auth";
+import { contactErrorCode, formatPhone } from "@/lib/contact";
 
 export async function updateProfile(formData: FormData) {
   const session = await requireUser();
@@ -30,13 +31,18 @@ export async function updateProfile(formData: FormData) {
   if (invalid) {
     redirect("/portal/profile?error=invalid");
   }
+  const contactError = contactErrorCode({ name, email, phone });
+  if (contactError) redirect(`/portal/profile?error=${contactError}`);
 
   const existing = await db.query.users.findFirst({ where: eq(users.email, email) });
   if (existing && existing.id !== session.userId) {
     redirect("/portal/profile?error=exists");
   }
 
-  await db.update(users).set({ name, email, phone, dob, instagram }).where(eq(users.id, session.userId));
+  await db
+    .update(users)
+    .set({ name, email, phone: formatPhone(phone), dob, instagram })
+    .where(eq(users.id, session.userId));
   await db.delete(userLocations).where(eq(userLocations.userId, session.userId));
   await db
     .insert(userLocations)

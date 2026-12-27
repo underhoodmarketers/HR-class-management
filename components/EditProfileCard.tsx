@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { updateProfile } from "@/app/actions/profile";
 import { formatDob } from "@/lib/utils";
+import { PHONE_INPUT_PATTERN, PHONE_INPUT_TITLE } from "@/lib/contact";
 
 type Profile = {
   name: string;
@@ -51,7 +52,11 @@ export default function EditProfileCard({
             </div>
             <div>
               <label className="label">Phone</label>
-              <input name="phone" type="tel" defaultValue={profile.phone ?? ""} required className="input" />
+              <input name="phone" type="tel"
+                inputMode="tel"
+                pattern={PHONE_INPUT_PATTERN}
+                title={PHONE_INPUT_TITLE}
+                placeholder="(469) 555-0123" defaultValue={profile.phone ?? ""} required className="input" />
             </div>
             <div>
               <label className="label">Date of birth</label>

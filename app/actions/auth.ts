@@ -27,12 +27,16 @@ import {
 } from "@/lib/auth";
 import { sendPasswordResetEmail } from "@/lib/email";
 import { logError } from "@/lib/logging";
+import { CONTACT_ERROR_MESSAGES, formatPhone, isValidEmail, isValidName, isValidPhone } from "@/lib/contact";
 import { bookDropInClass } from "@/lib/dropInClasses";
 
 const signupSchema = z.object({
-  name: z.string().min(2, "Enter your full name."),
-  email: z.string().email("Enter a valid email."),
-  phone: z.string().min(1, "Enter your phone number."),
+  name: z.string().min(2, "Enter your full name.").refine(isValidName, CONTACT_ERROR_MESSAGES.invalid_name),
+  email: z.string().email("Enter a valid email.").refine(isValidEmail, CONTACT_ERROR_MESSAGES.invalid_email),
+  phone: z
+    .string()
+    .min(1, "Enter your phone number.")
+    .refine(isValidPhone, CONTACT_ERROR_MESSAGES.invalid_phone),
   dob: z
     .string()
     .min(1, "Enter your date of birth.")
@@ -112,7 +116,7 @@ export async function signupAction(_prev: unknown, formData: FormData) {
       email: data.email.toLowerCase(),
       passwordHash,
       name: data.name,
-      phone: data.phone,
+      phone: formatPhone(data.phone),
       dob: data.dob,
       instagram: data.instagram?.trim().replace(/^@/, "") || null,
       role: "customer",
@@ -145,9 +149,12 @@ export async function signupAction(_prev: unknown, formData: FormData) {
 
 const acceptInviteSchema = z.object({
   token: z.string().min(1),
-  name: z.string().min(2, "Enter your full name."),
-  email: z.string().email("Enter a valid email."),
-  phone: z.string().min(1, "Enter your phone number."),
+  name: z.string().min(2, "Enter your full name.").refine(isValidName, CONTACT_ERROR_MESSAGES.invalid_name),
+  email: z.string().email("Enter a valid email.").refine(isValidEmail, CONTACT_ERROR_MESSAGES.invalid_email),
+  phone: z
+    .string()
+    .min(1, "Enter your phone number.")
+    .refine(isValidPhone, CONTACT_ERROR_MESSAGES.invalid_phone),
   dob: z
     .string()
     .min(1, "Enter your date of birth.")
@@ -215,7 +222,7 @@ export async function acceptDropInInviteAction(_prev: unknown, formData: FormDat
       email: data.email.toLowerCase(),
       passwordHash,
       name: data.name,
-      phone: data.phone,
+      phone: formatPhone(data.phone),
       dob: data.dob,
       instagram: data.instagram?.trim().replace(/^@/, "") || null,
       role: "customer",

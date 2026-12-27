@@ -5,10 +5,12 @@ import { requireUser } from "@/lib/guards";
 import { formatDay, isBirthdayToday } from "@/lib/utils";
 import EditProfileCard from "@/components/EditProfileCard";
 import ChangePasswordCard from "@/components/ChangePasswordCard";
+import { CONTACT_ERROR_MESSAGES } from "@/lib/contact";
 
 export const dynamic = "force-dynamic";
 
 const errorMessages: Record<string, string> = {
+  ...CONTACT_ERROR_MESSAGES,
   invalid: "Fill in name, email, phone, date of birth, and at least one preferred studio.",
   exists: "Another account already uses that email.",
 };

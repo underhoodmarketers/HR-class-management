@@ -11,10 +11,12 @@ import EditCustomerCard from "@/components/EditCustomerCard";
 import MembershipCard from "@/components/MembershipCard";
 import NotesCard from "@/components/NotesCard";
 import TrialCreditCard from "@/components/TrialCreditCard";
+import { CONTACT_ERROR_MESSAGES } from "@/lib/contact";
 
 export const dynamic = "force-dynamic";
 
 const errorMessages: Record<string, string> = {
+  ...CONTACT_ERROR_MESSAGES,
   invalid: "Fill in name, email, phone, date of birth, and at least one preferred studio.",
   exists: "Another account already uses that email.",
   membership_invalid: "Fill in a package, valid dates, and non-negative credits.",

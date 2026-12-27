@@ -4,6 +4,7 @@ import { useState } from "react";
 import { updateInstructorProfile } from "@/app/actions/instructor";
 import { formatDob } from "@/lib/utils";
 import { SubmitButton } from "./SubmitButton";
+import { PHONE_INPUT_PATTERN, PHONE_INPUT_TITLE } from "@/lib/contact";
 
 export default function EditInstructorDetailsCard({
   phone,
@@ -31,7 +32,11 @@ export default function EditInstructorDetailsCard({
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="label">Phone</label>
-              <input name="phone" type="tel" defaultValue={phone ?? ""} required className="input" />
+              <input name="phone" type="tel"
+                inputMode="tel"
+                pattern={PHONE_INPUT_PATTERN}
+                title={PHONE_INPUT_TITLE}
+                placeholder="(469) 555-0123" defaultValue={phone ?? ""} required className="input" />
             </div>
             <div>
               <label className="label">Date of birth</label>

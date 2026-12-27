@@ -4,10 +4,12 @@ import { users } from "@/db/schema";
 import { requireInstructor } from "@/lib/guards";
 import ChangePasswordCard from "@/components/ChangePasswordCard";
 import EditInstructorDetailsCard from "@/components/EditInstructorDetailsCard";
+import { CONTACT_ERROR_MESSAGES } from "@/lib/contact";
 
 export const dynamic = "force-dynamic";
 
 const errorMessages: Record<string, string> = {
+  ...CONTACT_ERROR_MESSAGES,
   invalid: "Fill in a phone number and date of birth.",
 };
 

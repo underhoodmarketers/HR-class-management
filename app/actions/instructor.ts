@@ -10,6 +10,7 @@ import { getActiveMembership } from "@/lib/queries";
 import { getHeldSeatCounts } from "@/lib/dropInClasses";
 import { sendBulkEmail, sendSingleEmail } from "@/lib/email";
 import { DROP_IN_PACKAGE_NAME } from "@/lib/utils";
+import { contactErrorCode, formatPhone } from "@/lib/contact";
 
 /**
  * Books a customer into a class from the instructor portal — e.g. a walk-in
@@ -153,8 +154,10 @@ export async function updateInstructorProfile(formData: FormData) {
   if (invalid) {
     redirect("/instructor/profile?error=invalid");
   }
+  const contactError = contactErrorCode({ phone });
+  if (contactError) redirect(`/instructor/profile?error=${contactError}`);
 
-  await db.update(users).set({ phone, dob }).where(eq(users.id, session.userId));
+  await db.update(users).set({ phone: formatPhone(phone), dob }).where(eq(users.id, session.userId));
 
   revalidatePath("/instructor/profile");
   redirect("/instructor/profile?updated=1");

@@ -3,6 +3,7 @@
 import { useFormState } from "react-dom";
 import { signupAction } from "@/app/actions/auth";
 import { SubmitButton } from "./SubmitButton";
+import { PHONE_INPUT_PATTERN, PHONE_INPUT_TITLE } from "@/lib/contact";
 
 export function SignupForm({
   waiverTitle,
@@ -38,7 +39,11 @@ export function SignupForm({
         </div>
         <div>
           <label className="label" htmlFor="phone">Phone</label>
-          <input id="phone" name="phone" type="tel" required className="input" />
+          <input id="phone" name="phone" type="tel"
+                inputMode="tel"
+                pattern={PHONE_INPUT_PATTERN}
+                title={PHONE_INPUT_TITLE}
+                placeholder="(469) 555-0123" required className="input" />
         </div>
         <div>
           <label className="label" htmlFor="password">Password</label>

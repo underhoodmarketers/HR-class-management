@@ -31,6 +31,7 @@ import {
 import { requireAdmin } from "@/lib/guards";
 import { hashPassword } from "@/lib/auth";
 import { bookDropInClass, getHeldSeatCounts } from "@/lib/dropInClasses";
+import { contactErrorCode, formatPhone } from "@/lib/contact";
 import {
   getActiveMembership,
   closeDropInForClass,
@@ -1078,6 +1079,8 @@ export async function createCustomer(formData: FormData) {
   if (invalid) {
     redirect("/admin/customers/new?error=invalid");
   }
+  const contactError = contactErrorCode({ name, email, phone });
+  if (contactError) redirect(`/admin/customers/new?error=${contactError}`);
 
   const existing = await db.query.users.findFirst({ where: eq(users.email, email) });
   if (existing) {
@@ -1087,7 +1090,7 @@ export async function createCustomer(formData: FormData) {
   const passwordHash = await hashPassword(password);
   const [customer] = await db
     .insert(users)
-    .values({ email, passwordHash, name, phone, dob, instagram, role: "customer" })
+    .values({ email, passwordHash, name, phone: formatPhone(phone), dob, instagram, role: "customer" })
     .returning();
   await db
     .insert(userLocations)
@@ -1134,6 +1137,8 @@ export async function updateCustomer(formData: FormData) {
   if (invalid) {
     redirect(`/admin/customers/${id}?error=invalid`);
   }
+  const contactError = contactErrorCode({ name, email, phone });
+  if (contactError) redirect(`/admin/customers/${id}?error=${contactError}`);
 
   const existing = await db.query.users.findFirst({ where: eq(users.email, email) });
   if (existing && existing.id !== id) {
@@ -1142,7 +1147,7 @@ export async function updateCustomer(formData: FormData) {
 
   await db
     .update(users)
-    .set({ name, email, phone, dob, instagram, preferredDays })
+    .set({ name, email, phone: formatPhone(phone), dob, instagram, preferredDays })
     .where(and(eq(users.id, id), eq(users.role, "customer")));
   await db.delete(userLocations).where(eq(userLocations.userId, id));
   await db
@@ -1601,6 +1606,9 @@ export async function createInstructor(formData: FormData) {
   if (invalid) {
     redirect("/admin/instructors?error=invalid");
   }
+  // Phone is optional for instructors, but if given it must be a real number.
+  const contactError = contactErrorCode({ name, email, phone, phoneOptional: true });
+  if (contactError) redirect(`/admin/instructors?error=${contactError}`);
 
   const existing = await db.query.users.findFirst({ where: eq(users.email, email) });
   if (existing) {
@@ -1614,7 +1622,7 @@ export async function createInstructor(formData: FormData) {
       email,
       passwordHash,
       name,
-      phone: phone || null,
+      phone: phone ? formatPhone(phone) : null,
       role: "instructor",
     })
     .returning();

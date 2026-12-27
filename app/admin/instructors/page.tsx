@@ -4,10 +4,12 @@ import { db } from "@/db";
 import { locations, users } from "@/db/schema";
 import { createInstructor, deleteInstructor } from "@/app/actions/admin";
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
+import { CONTACT_ERROR_MESSAGES, PHONE_INPUT_PATTERN, PHONE_INPUT_TITLE } from "@/lib/contact";
 
 export const dynamic = "force-dynamic";
 
 const errorMessages: Record<string, string> = {
+  ...CONTACT_ERROR_MESSAGES,
   invalid: "Fill in name, email, an 8+ character password, and at least one studio.",
   exists: "An account with that email already exists.",
 };
@@ -82,7 +84,11 @@ export default async function InstructorsPage({
                 <label className="label">
                   Phone <span className="font-400 text-ink/40">(optional)</span>
                 </label>
-                <input name="phone" type="tel" className="input" />
+                <input name="phone" type="tel"
+                inputMode="tel"
+                pattern={PHONE_INPUT_PATTERN}
+                title={PHONE_INPUT_TITLE}
+                placeholder="(469) 555-0123" className="input" />
               </div>
               <div>
                 <label className="label">Temporary password</label>
