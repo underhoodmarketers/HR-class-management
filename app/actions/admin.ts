@@ -32,6 +32,7 @@ import { requireAdmin } from "@/lib/guards";
 import { hashPassword } from "@/lib/auth";
 import { bookDropInClass, getHeldSeatCounts } from "@/lib/dropInClasses";
 import { contactErrorCode, formatPhone } from "@/lib/contact";
+import { isPartnerPlatform } from "@/lib/partners";
 import {
   getActiveMembership,
   closeDropInForClass,
@@ -471,6 +472,28 @@ export async function adminBookClass(formData: FormData) {
   // friend invites) are taken too.
   const heldCount = (await getHeldSeatCounts([classSession.id])).get(classSession.id) ?? 0;
   if (bookedCount + heldCount >= classSession.capacity) return;
+
+  // A ClassPass/Gympass visit: paid through that platform, so no package or
+  // credit is involved — just a booking marked with the platform.
+  if (formData.get("creditSource") === "partner") {
+    const partnerUser = await db.query.users.findFirst({
+      where: and(eq(users.id, userId), eq(users.role, "customer")),
+      columns: { partnerPlatform: true },
+    });
+    if (!partnerUser || !isPartnerPlatform(partnerUser.partnerPlatform)) return;
+    await db.insert(bookings).values({
+      userId,
+      sessionId,
+      membershipId: null,
+      status: "booked",
+      partnerPlatform: partnerUser.partnerPlatform,
+    });
+    revalidatePath("/admin/calendar");
+    revalidatePath(`/admin/calendar/session/${sessionId}`);
+    revalidatePath("/admin");
+    revalidatePath(`/admin/customers/${userId}`);
+    return;
+  }
 
   // No package, or no credits left on it, means this customer can't be
   // booked at all — admins can't put a class on someone's tab anymore.

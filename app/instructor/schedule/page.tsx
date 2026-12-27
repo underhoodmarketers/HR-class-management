@@ -16,6 +16,7 @@ import {
   DROP_IN_PACKAGE_NAME,
 } from "@/lib/utils";
 import InstructorBookForm from "@/components/InstructorBookForm";
+import { partnerLabel } from "@/lib/partners";
 import InstructorRoster from "@/components/InstructorRoster";
 
 export const dynamic = "force-dynamic";
@@ -134,6 +135,7 @@ export default async function InstructorSchedulePage({
       hasRegularCredit,
       hasMakeupCredit,
       makeupCredits,
+      partnerLabel: partnerLabel(customerById.get(userId)?.partnerPlatform),
     };
   };
 
@@ -214,6 +216,7 @@ export default async function InstructorSchedulePage({
                         hasRegularCredit: info?.hasRegularCredit ?? false,
                         hasMakeupCredit: info?.hasMakeupCredit ?? false,
                         makeupCredits: info?.makeupCredits ?? 0,
+                        partnerLabel: info?.partnerLabel ?? null,
                       };
                     })}
                 />
@@ -379,6 +382,7 @@ export default async function InstructorSchedulePage({
                             hasRegularCredit: info?.hasRegularCredit ?? false,
                             hasMakeupCredit: info?.hasMakeupCredit ?? false,
                             makeupCredits: info?.makeupCredits ?? 0,
+                            partnerLabel: info?.partnerLabel ?? null,
                           };
                         })}
                     />

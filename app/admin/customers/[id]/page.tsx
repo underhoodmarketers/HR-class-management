@@ -12,6 +12,7 @@ import MembershipCard from "@/components/MembershipCard";
 import NotesCard from "@/components/NotesCard";
 import TrialCreditCard from "@/components/TrialCreditCard";
 import { CONTACT_ERROR_MESSAGES } from "@/lib/contact";
+import { partnerLabel } from "@/lib/partners";
 
 export const dynamic = "force-dynamic";
 
@@ -188,7 +189,14 @@ export default async function CustomerDetail({
             ← All customers
           </Link>
           <h1 className="mt-2 font-display text-3xl font-600">{customer.name}</h1>
-          <p className="text-sm text-ink/50">Joined {formatDay(customer.createdAt)}</p>
+          <p className="text-sm text-ink/50">
+            Joined {formatDay(customer.createdAt)}
+            {partnerLabel(customer.partnerPlatform) ? (
+              <span className="badge ml-2 bg-sky-100 text-sky-700">
+                {partnerLabel(customer.partnerPlatform)} member
+              </span>
+            ) : null}
+          </p>
         </div>
         <ConfirmDeleteButton
           id={customer.id}
@@ -336,6 +344,7 @@ export default async function CustomerDetail({
                 <span>{b.session.classType.name} · {b.session.location.name}</span>
                 <span className="text-ink/50">
                   {formatDay(b.session.startsAt)} {formatTime(b.session.startsAt)}
+                  {partnerLabel(b.partnerPlatform) ? ` · ${partnerLabel(b.partnerPlatform)} visit` : ""}
                   {b.status === "canceled" ? " · canceled" : ""}
                 </span>
               </li>

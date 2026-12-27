@@ -42,6 +42,12 @@ export default async function SignupPage({
           />
         </div>
         <p className="mt-6 text-center text-sm text-ink/60">
+          Booking through ClassPass or Gympass?{" "}
+          <Link href="/partner" className="font-semibold text-magenta">
+            Register here instead
+          </Link>
+        </p>
+        <p className="mt-2 text-center text-sm text-ink/60">
           Already a member?{" "}
           <Link
             href={

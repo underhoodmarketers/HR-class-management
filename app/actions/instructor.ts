@@ -11,6 +11,7 @@ import { getHeldSeatCounts } from "@/lib/dropInClasses";
 import { sendBulkEmail, sendSingleEmail } from "@/lib/email";
 import { DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 import { contactErrorCode, formatPhone } from "@/lib/contact";
+import { isPartnerPlatform } from "@/lib/partners";
 
 /**
  * Books a customer into a class from the instructor portal — e.g. a walk-in
@@ -45,6 +46,26 @@ export async function instructorBookClass(formData: FormData) {
   // friend invites) are taken too.
   const heldCount = (await getHeldSeatCounts([classSession.id])).get(classSession.id) ?? 0;
   if (bookedCount + heldCount >= classSession.capacity) return;
+
+  // A ClassPass/Gympass visit — e.g. a partner customer walking in. Paid
+  // through that platform, so no package or credit is involved.
+  if (formData.get("creditSource") === "partner") {
+    const partnerUser = await db.query.users.findFirst({
+      where: and(eq(users.id, userId), eq(users.role, "customer")),
+      columns: { partnerPlatform: true },
+    });
+    if (!partnerUser || !isPartnerPlatform(partnerUser.partnerPlatform)) return;
+    await db.insert(bookings).values({
+      userId,
+      sessionId,
+      membershipId: null,
+      status: "booked",
+      partnerPlatform: partnerUser.partnerPlatform,
+    });
+    revalidatePath("/instructor/schedule");
+    revalidatePath("/instructor");
+    return;
+  }
 
   // No package, or no credits left on it, means this customer can't be
   // booked at all. Same date rules as any other booking: a not-yet-started

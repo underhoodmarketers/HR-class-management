@@ -37,6 +37,10 @@ export const users = pgTable("users", {
   // or no remaining credits. Repaid automatically out of the credits granted
   // by their next real purchase (see applyOwedCredits in lib/queries.ts).
   creditsOwed: integer("credits_owed").notNull().default(0),
+  // Set when this customer registered through the ClassPass/Gympass link:
+  // "classpass" | "gympass". They book through that platform (no package
+  // here), and staff can check them in as a partner visit. Null otherwise.
+  partnerPlatform: varchar("partner_platform", { length: 16 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -241,6 +245,10 @@ export const bookings = pgTable(
     // no remaining credits at all — added to the customer's creditsOwed
     // instead of deducting anything, so a cancellation refund restores it.
     fromOwedCredit: boolean("from_owed_credit").notNull().default(false),
+    // A ClassPass/Gympass visit ("classpass" | "gympass"): checked in by
+    // staff with no package (membershipId null) — paid through that
+    // platform, so it never draws, refunds or owes any credit here.
+    partnerPlatform: varchar("partner_platform", { length: 16 }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({ uniq: index("bookings_user_session_idx").on(t.userId, t.sessionId) })

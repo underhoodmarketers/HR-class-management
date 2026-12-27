@@ -5,6 +5,7 @@ import CustomersFilterBar from "@/components/CustomersFilterBar";
 import EmailCustomerButton from "@/components/EmailCustomerButton";
 import { formatDay, displayMembershipStatus } from "@/lib/utils";
 import { getFilteredCustomers, type SortField } from "@/lib/customerDirectory";
+import { partnerLabel } from "@/lib/partners";
 
 const errorMessages: Record<string, string> = {
   email_invalid: "Fill in a subject and a message.",
@@ -174,6 +175,8 @@ export default async function CustomersPage({
                         </span>
                       ) : null}
                     </>
+                  ) : partnerLabel(c.partnerPlatform) ? (
+                    <span className="badge bg-sky-100 text-sky-700">{partnerLabel(c.partnerPlatform)}</span>
                   ) : (
                     <span className="text-ink/40">None</span>
                   )}

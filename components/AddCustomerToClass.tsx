@@ -3,16 +3,9 @@
 import { useState } from "react";
 import { adminBookClass } from "@/app/actions/admin";
 import { SubmitButton } from "./SubmitButton";
+import CreditSourceChoice, { canBookCustomer, customerOptionNote, type BookableCustomer } from "./CreditSourceChoice";
 
-type Customer = {
-  id: number;
-  name: string;
-  hasCredits: boolean;
-  hasRegularCredit: boolean;
-  hasMakeupCredit: boolean;
-  makeupCredits: number;
-  alreadyBooked: boolean;
-};
+type Customer = BookableCustomer & { alreadyBooked: boolean };
 
 export default function AddCustomerToClass({
   sessionId,
@@ -39,7 +32,6 @@ export default function AddCustomerToClass({
     : customers;
 
   const selected = customers.find((c) => c.id === selectedId) ?? null;
-  const showCreditChoice = Boolean(selected?.hasRegularCredit && selected?.hasMakeupCredit);
 
   return (
     <form
@@ -85,44 +77,21 @@ export default function AddCustomerToClass({
           <option
             key={c.id}
             value={c.id}
-            disabled={!c.hasCredits}
+            disabled={!canBookCustomer(c)}
             data-already-booked={c.alreadyBooked ? "1" : "0"}
           >
             {c.name}
-            {!c.hasCredits
-              ? " — no credits, can't book"
-              : c.alreadyBooked
-              ? " — already booked"
-              : c.hasMakeupCredit
-              ? ` — ${c.makeupCredits} makeup credit${c.makeupCredits === 1 ? "" : "s"} banked`
-              : ""}
+            {customerOptionNote(c, c.alreadyBooked)}
           </option>
         ))}
       </select>
 
-      {showCreditChoice ? (
-        <div className="rounded-xl border border-ink/10 p-3">
-          <p className="mb-2 text-xs font-medium text-ink/60">
-            {selected!.name} has both a package credit and{" "}
-            {selected!.makeupCredits} banked makeup credit{selected!.makeupCredits === 1 ? "" : "s"}
-            . Which should this class use?
-          </p>
-          <div className="flex flex-col gap-1.5 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="radio" name="creditSource" value="regular" defaultChecked />
-              Regular package credit
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="radio" name="creditSource" value="makeup" />
-              Makeup credit
-            </label>
-          </div>
-        </div>
-      ) : null}
+      <CreditSourceChoice customer={selected} />
 
       <p className="text-xs text-ink/40">
-        Customers with no package or no remaining credits can&apos;t be booked. Booking
-        someone already in this class will ask you to confirm first.
+        Customers with no package or no remaining credits can&apos;t be booked, except
+        ClassPass/Gympass members, who are checked in as a partner visit. Booking someone
+        already in this class will ask you to confirm first.
       </p>
       <SubmitButton className="w-full py-2 text-sm">Add to class</SubmitButton>
     </form>

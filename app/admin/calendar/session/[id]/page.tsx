@@ -7,6 +7,7 @@ import { formatDay, formatTime, studioDateKey, DROP_IN_PACKAGE_NAME } from "@/li
 import AddCustomerToClass from "@/components/AddCustomerToClass";
 import SessionRosterTabs from "@/components/SessionRosterTabs";
 import { getHeldSeatCounts } from "@/lib/dropInClasses";
+import { partnerLabel } from "@/lib/partners";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export default async function SessionDetailPage({
     }),
     db.query.users.findMany({
       where: eq(users.role, "customer"),
-      columns: { id: true, name: true, makeupCredits: true },
+      columns: { id: true, name: true, makeupCredits: true, partnerPlatform: true },
       orderBy: (u, { asc }) => [asc(u.name)],
     }),
     db.query.memberships.findMany({
@@ -105,7 +106,8 @@ export default async function SessionDetailPage({
     userId: b.userId,
     name: b.user.name,
     contact: b.user.phone || b.user.email,
-    packageName: b.membership?.package.name ?? null,
+    // A ClassPass/Gympass visit has no package — show the platform instead.
+    packageName: b.membership?.package.name ?? (partnerLabel(b.partnerPlatform) ? `${partnerLabel(b.partnerPlatform)} visit` : null),
     signedUpAt: b.createdAt,
     owesCredit: b.fromOwedCredit,
   });
@@ -200,6 +202,7 @@ export default async function SessionDetailPage({
                 hasRegularCredit: info?.hasRegularCredit ?? false,
                 hasMakeupCredit: info?.hasMakeupCredit ?? false,
                 makeupCredits: info?.makeupCredits ?? 0,
+                partnerLabel: partnerLabel(c.partnerPlatform),
                 alreadyBooked: alreadyBookedUserIds.has(c.id),
               };
             })}
