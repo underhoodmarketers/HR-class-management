@@ -9,7 +9,14 @@ import { getPackageLocationOptions, addPreferredLocation, removePreferredLocatio
  * (or the default, once loaded) adds it to their preferred studios, same
  * as editing it from their profile.
  */
-export default function DropInLocationPicker({ packageId }: { packageId: number }) {
+export default function DropInLocationPicker({
+  packageId,
+  onChange,
+}: {
+  packageId: number;
+  /** Called with the selected studio (including the initial default). */
+  onChange?: (locationId: number) => void;
+}) {
   const [options, setOptions] = useState<{ id: number; name: string }[] | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   // Which studio this widget itself most recently added, so changing the
@@ -24,8 +31,11 @@ export default function DropInLocationPicker({ packageId }: { packageId: number 
         setSelected(locs[0].id);
         addPreferredLocation(locs[0].id);
         addedIdRef.current = locs[0].id;
+        onChange?.(locs[0].id);
       }
     });
+    // onChange is a fresh closure each render; only reload when the package changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [packageId]);
 
   const handleChange = (id: number) => {
@@ -35,6 +45,7 @@ export default function DropInLocationPicker({ packageId }: { packageId: number 
     }
     addPreferredLocation(id);
     addedIdRef.current = id;
+    onChange?.(id);
   };
 
   if (options === null) {
@@ -51,7 +62,7 @@ export default function DropInLocationPicker({ packageId }: { packageId: number 
 
   return (
     <div>
-      <label className="label">Which studio will you attend?</label>
+      <label className="label">Studio</label>
       <select
         value={selected ?? ""}
         onChange={(e) => handleChange(Number(e.target.value))}

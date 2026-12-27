@@ -277,6 +277,10 @@ export const zellePayments = pgTable("zelle_payments", {
   // an admin approves this request.
   requestedSlots: text("requested_slots"),
   requestedStartDate: date("requested_start_date"),
+  // Drop-In only: the class the customer picked at checkout. Its seat is
+  // held (counted against capacity) while this request is pending, and it
+  // becomes a real booking when an admin approves.
+  sessionId: integer("session_id").references(() => classSessions.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
 });
@@ -391,6 +395,9 @@ export const dropInInvites = pgTable("drop_in_invites", {
   friendPhone: varchar("friend_phone", { length: 40 }).notNull(),
   friendEmail: varchar("friend_email", { length: 255 }).notNull(),
   status: varchar("status", { length: 16 }).notNull().default("pending"), // pending | completed
+  // The class the buyer picked for the whole group — the friend's seat is
+  // held while this invite is pending and booked when they accept.
+  sessionId: integer("session_id").references(() => classSessions.id, { onDelete: "set null" }),
   acceptedUserId: integer("accepted_user_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   completedAt: timestamp("completed_at", { withTimezone: true }),
@@ -531,6 +538,7 @@ export const locationRevenueHistoryRelations = relations(locationRevenueHistory,
 export const dropInInvitesRelations = relations(dropInInvites, ({ one }) => ({
   inviter: one(users, { fields: [dropInInvites.inviterUserId], references: [users.id] }),
   package: one(packages, { fields: [dropInInvites.packageId], references: [packages.id] }),
+  session: one(classSessions, { fields: [dropInInvites.sessionId], references: [classSessions.id] }),
 }));
 
 export const promoCodesRelations = relations(promoCodes, ({ many }) => ({
@@ -570,6 +578,7 @@ export const zellePaymentsRelations = relations(zellePayments, ({ one }) => ({
     fields: [zellePayments.membershipId],
     references: [memberships.id],
   }),
+  session: one(classSessions, { fields: [zellePayments.sessionId], references: [classSessions.id] }),
 }));
 
 export const instructorLocationsRelations = relations(instructorLocations, ({ one }) => ({

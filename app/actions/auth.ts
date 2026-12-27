@@ -27,6 +27,7 @@ import {
 } from "@/lib/auth";
 import { sendPasswordResetEmail } from "@/lib/email";
 import { logError } from "@/lib/logging";
+import { bookDropInClass } from "@/lib/dropInClasses";
 
 const signupSchema = z.object({
   name: z.string().min(2, "Enter your full name."),
@@ -239,15 +240,26 @@ export async function acceptDropInInviteAction(_prev: unknown, formData: FormDat
   // only really starts moving once they book their first class, same as
   // any other purchased package.
   const endsAt = new Date(startsAt.getTime() + (pkg.durationDays - 1) * 24 * 60 * 60 * 1000);
-  await db.insert(memberships).values({
-    userId: user.id,
-    packageId: pkg.id,
-    status: "active",
-    creditsRemaining: 1,
-    startsAt,
-    endsAt,
-    billingType: "one_time",
-  });
+  const [membership] = await db
+    .insert(memberships)
+    .values({
+      userId: user.id,
+      packageId: pkg.id,
+      status: "active",
+      creditsRemaining: 1,
+      startsAt,
+      endsAt,
+      billingType: "one_time",
+    })
+    .returning({ id: memberships.id });
+
+  // The buyer picked one class for the whole group — book this friend into
+  // it now (their seat has been held since checkout). If that class has
+  // already happened or was canceled, they keep an unbooked Drop-In to use
+  // on another class instead.
+  if (invite.sessionId) {
+    await bookDropInClass({ userId: user.id, membershipId: membership.id, sessionId: invite.sessionId });
+  }
 
   await db
     .update(dropInInvites)

@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { bookings, classSessions, instructorLocations, memberships, users, userLocations } from "@/db/schema";
 import { requireInstructor } from "@/lib/guards";
 import { getActiveMembership } from "@/lib/queries";
+import { getHeldSeatCounts } from "@/lib/dropInClasses";
 import { sendBulkEmail, sendSingleEmail } from "@/lib/email";
 import { DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 
@@ -39,7 +40,10 @@ export async function instructorBookClass(formData: FormData) {
   if (alreadyBooked) return;
 
   const bookedCount = classSession.bookings.filter((b) => b.status === "booked").length;
-  if (bookedCount >= classSession.capacity) return;
+  // Seats held for paid-but-not-yet-booked Drop-Ins (pending Zelle, pending
+  // friend invites) are taken too.
+  const heldCount = (await getHeldSeatCounts([classSession.id])).get(classSession.id) ?? 0;
+  if (bookedCount + heldCount >= classSession.capacity) return;
 
   // No package, or no credits left on it, means this customer can't be
   // booked at all.

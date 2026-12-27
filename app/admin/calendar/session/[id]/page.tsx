@@ -6,6 +6,7 @@ import { classSessions, memberships, users } from "@/db/schema";
 import { formatDay, formatTime, studioDateKey, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 import AddCustomerToClass from "@/components/AddCustomerToClass";
 import SessionRosterTabs from "@/components/SessionRosterTabs";
+import { getHeldSeatCounts } from "@/lib/dropInClasses";
 
 export const dynamic = "force-dynamic";
 
@@ -88,6 +89,9 @@ export default async function SessionDetailPage({
   }
 
   const activeBookings = session.bookings.filter((b) => b.status === "booked");
+  // Spots saved for paid Drop-Ins not booked yet (pending Zelle approval,
+  // friends who haven't accepted their invite) — they count toward capacity.
+  const heldCount = (await getHeldSeatCounts([session.id])).get(session.id) ?? 0;
   const cancelledBookings = session.bookings.filter((b) => b.status === "canceled");
   const toRosterEntry = (b: (typeof session.bookings)[number]) => ({
     bookingId: b.id,
@@ -141,7 +145,7 @@ export default async function SessionDetailPage({
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
           label="Signups"
-          value={`${activeBookings.length}/${session.capacity}`}
+          value={`${activeBookings.length}/${session.capacity}${heldCount > 0 ? ` (+${heldCount} held)` : ""}`}
         />
         <StatCard label="Duration" value={`${durationMin} min`} />
         <StatCard label="Cancelled" value={cancelledBookings.length} />
@@ -192,7 +196,7 @@ export default async function SessionDetailPage({
                 alreadyBooked: alreadyBookedUserIds.has(c.id),
               };
             })}
-            full={activeBookings.length >= session.capacity}
+            full={activeBookings.length + heldCount >= session.capacity}
           />
         </div>
       </div>

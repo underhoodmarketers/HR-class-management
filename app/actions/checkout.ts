@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { memberships, packages, users, userLocations, locations } from "@/db/schema";
+import { classSessions, memberships, packages, users, userLocations, locations } from "@/db/schema";
 import { requireUser } from "@/lib/guards";
 import { stripe, stripeConfigured } from "@/lib/stripe";
 import { stripeFeeCents, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
-import { resolvePromoCode } from "@/lib/promoCodes";
+import { resolvePromoCode, promoClassWindowBounds } from "@/lib/promoCodes";
+import { listDropInClassOptions, validateDropInClass, type DropInClassOption } from "@/lib/dropInClasses";
 import {
   getLocationClassWeekdays,
   nearestMatchingDate,
@@ -26,7 +27,8 @@ export type FriendInvite = { name: string; phone: string; email: string };
 
 export async function validatePromoCode(
   code: string,
-  packageId: number
+  packageId: number,
+  sessionId?: number
 ): Promise<{ ok: true; label: string } | { ok: false; error: string }> {
   const session = await requireUser();
   const user = await db.query.users.findFirst({
@@ -41,7 +43,44 @@ export async function validatePromoCode(
     locationIds: user.locations.map((l) => l.locationId),
   });
   if (!result.ok) return result;
+  if (result.classWindow && sessionId) {
+    const classCheck = await classFitsPromoWindow(sessionId, result.classWindow);
+    if (!classCheck.ok) return classCheck;
+  }
   return { ok: true, label: result.label };
+}
+
+/** A class-window promo code (e.g. a trial week) only covers a class inside its dates. */
+async function classFitsPromoWindow(
+  sessionId: number,
+  window: { start: string; end: string }
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { startsAt, endsAt } = promoClassWindowBounds(window);
+  const classSession = await db.query.classSessions.findFirst({
+    where: eq(classSessions.id, sessionId),
+    columns: { startsAt: true },
+  });
+  if (!classSession || classSession.startsAt < startsAt || classSession.startsAt > endsAt) {
+    return {
+      ok: false,
+      error: "That code is only for a class during its promo dates — go back and pick a class in that range.",
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * Upcoming classes at a studio a Drop-In can be bought for — the required
+ * "which class?" pick in the Drop-In checkout (card or Zelle).
+ */
+export async function getDropInClasses(
+  locationId: number
+): Promise<(Omit<DropInClassOption, "startsAt"> & { startsAt: string })[]> {
+  await requireUser();
+  if (!locationId) return [];
+  const options = await listDropInClassOptions({ locationId });
+  // Plain strings across the server-action boundary; the client formats them.
+  return options.map((o) => ({ ...o, startsAt: o.startsAt.toISOString() }));
 }
 
 /**
@@ -134,7 +173,8 @@ export async function createEmbeddedCheckout(
   quantity: number = 1,
   friends: FriendInvite[] = [],
   slots: AttendanceSlot[] = [],
-  startDate?: string
+  startDate?: string,
+  sessionId?: number
 ): Promise<{ clientSecret: string } | { error: string }> {
   const session = await requireUser();
 
@@ -173,6 +213,21 @@ export async function createEmbeddedCheckout(
     }
   }
 
+  // A Drop-In is bought for one specific class, booked as part of the
+  // payment — the buyer and every invited friend all go to that class, so
+  // it needs a seat for each of them.
+  let dropInSessionId: number | null = null;
+  if (isDropIn) {
+    if (!sessionId) return { error: "Pick the class you'd like to attend." };
+    const classCheck = await validateDropInClass({
+      packageId: pkg.id,
+      sessionId,
+      seatsNeeded: 1 + friends.length,
+    });
+    if (!classCheck.ok) return { error: classCheck.error };
+    dropInSessionId = sessionId;
+  }
+
   if (!stripeConfigured()) {
     return { error: "Payments aren't set up yet. Please contact the studio." };
   }
@@ -195,6 +250,10 @@ export async function createEmbeddedCheckout(
     if (result.classWindow && quantity > 1) {
       return { error: "That code covers a single Drop-In class — buy just one to use it." };
     }
+    if (result.classWindow && dropInSessionId) {
+      const windowCheck = await classFitsPromoWindow(dropInSessionId, result.classWindow);
+      if (!windowCheck.ok) return { error: windowCheck.error };
+    }
     discounts = [{ promotion_code: result.stripePromotionCodeId }];
     appliedPromoCodeId = result.promoCodeId;
   }
@@ -209,6 +268,7 @@ export async function createEmbeddedCheckout(
     ...(isDropIn && friends.length > 0 ? { friends: JSON.stringify(friends) } : {}),
     ...(resolvedSlots.length > 0 ? { slots: JSON.stringify(resolvedSlots) } : {}),
     ...(resolvedStartDate ? { startDate: resolvedStartDate } : {}),
+    ...(dropInSessionId ? { sessionId: String(dropInSessionId) } : {}),
   };
 
   const checkout = await stripe.checkout.sessions.create(

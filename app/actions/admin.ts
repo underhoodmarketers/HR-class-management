@@ -30,6 +30,7 @@ import {
 } from "@/db/schema";
 import { requireAdmin } from "@/lib/guards";
 import { hashPassword } from "@/lib/auth";
+import { bookDropInClass, getHeldSeatCounts } from "@/lib/dropInClasses";
 import {
   getActiveMembership,
   closeDropInForClass,
@@ -465,7 +466,10 @@ export async function adminBookClass(formData: FormData) {
   if (alreadyBooked && !override) return;
 
   const bookedCount = classSession.bookings.filter((b) => b.status === "booked").length;
-  if (bookedCount >= classSession.capacity) return;
+  // Seats held for paid-but-not-yet-booked Drop-Ins (pending Zelle, pending
+  // friend invites) are taken too.
+  const heldCount = (await getHeldSeatCounts([classSession.id])).get(classSession.id) ?? 0;
+  if (bookedCount + heldCount >= classSession.capacity) return;
 
   // No package, or no credits left on it, means this customer can't be
   // booked at all — admins can't put a class on someone's tab anymore.
@@ -1715,6 +1719,18 @@ export async function approveZellePayment(formData: FormData) {
     .set({ status: "approved", membershipId: membership.id, reviewedAt: new Date() })
     .where(eq(zellePayments.id, id));
 
+  // A Drop-In's class was picked (and its seat held) when the customer
+  // submitted — approving the payment turns that hold into the booking.
+  let bookedSessionId: number | null = null;
+  if (request.sessionId && request.package.name === DROP_IN_PACKAGE_NAME) {
+    const booked = await bookDropInClass({
+      userId: request.userId,
+      membershipId: membership.id,
+      sessionId: request.sessionId,
+    });
+    if (booked) bookedSessionId = request.sessionId;
+  }
+
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
   await sendPackagePurchaseEmail(request.user.email, {
     name: request.user.name,
@@ -1730,7 +1746,12 @@ export async function approveZellePayment(formData: FormData) {
     action: "approve_zelle_payment",
     targetType: "zelle_payment",
     targetId: id,
-    details: { customerId: request.userId, membershipId: membership.id, amountCents: request.amountCents },
+    details: {
+      customerId: request.userId,
+      membershipId: membership.id,
+      amountCents: request.amountCents,
+      ...(request.sessionId ? { heldSessionId: request.sessionId, bookedSessionId } : {}),
+    },
   });
 
   revalidatePath("/admin/zelle");

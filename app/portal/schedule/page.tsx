@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { classSessions, locations, users } from "@/db/schema";
 import { requireUser } from "@/lib/guards";
 import { getActiveMembership } from "@/lib/queries";
+import { getHeldSeatCounts } from "@/lib/dropInClasses";
 import { DROP_IN_PACKAGE_NAME, formatDay } from "@/lib/utils";
 import PortalScheduleList from "@/components/PortalScheduleList";
 
@@ -63,6 +64,9 @@ export default async function SchedulePage({
     orderBy: [classSessions.startsAt],
     limit: 60,
   });
+  // Seats held for paid Drop-Ins not booked yet (pending Zelle approval,
+  // pending friend invites) show as taken, same as bookClass counts them.
+  const heldSeats = await getHeldSeatCounts(sessions.map((s) => s.id));
 
   // A Drop-In is a standalone single class — it never draws from the
   // makeup pool, so while it's the active package, makeup credits (even
@@ -183,7 +187,7 @@ export default async function SchedulePage({
             locationName: s.location.name,
             startsAt: s.startsAt,
             instructor: s.instructor,
-            bookedCount: booked.length,
+            bookedCount: booked.length + (heldSeats.get(s.id) ?? 0),
             capacity: s.capacity,
             isBooked: myBooking !== null,
             bookingId: myBooking?.id ?? null,

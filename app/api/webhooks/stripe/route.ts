@@ -9,6 +9,7 @@ import { rolloverUnusedCredits, applyOwedCredits, computeMembershipWindow, type 
 import { sendPackagePurchaseEmail, sendDropInInviteEmail } from "@/lib/email";
 import { fromStudioTime, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 import { promoClassWindowBounds } from "@/lib/promoCodes";
+import { bookDropInClass } from "@/lib/dropInClasses";
 import { logError } from "@/lib/logging";
 
 function parseSlots(raw: string | undefined): AttendanceSlot[] {
@@ -46,7 +47,8 @@ type FriendInvite = { name: string; phone: string; email: string };
 async function inviteDropInFriends(
   inviterUserId: number,
   packageId: number,
-  friends: FriendInvite[]
+  friends: FriendInvite[],
+  sessionId: number | null
 ) {
   if (friends.length === 0) return;
   const [inviter, baseUrl] = [
@@ -64,6 +66,8 @@ async function inviteDropInFriends(
       friendName: friend.name,
       friendPhone: friend.phone,
       friendEmail: friend.email,
+      // The group's class — holds this friend's seat until they accept.
+      sessionId,
     });
     try {
       await sendDropInInviteEmail(friend.email, {
@@ -165,6 +169,7 @@ export async function POST(req: NextRequest) {
           // own account + 1 credit) instead of a share landing directly on
           // the buyer's membership.
           const quantity = Math.max(Number(checkout.metadata?.quantity) || 1, 1);
+          const dropInSessionId = Number(checkout.metadata?.sessionId) || null;
           let friends: FriendInvite[] = [];
           try {
             friends = checkout.metadata?.friends ? JSON.parse(checkout.metadata.friends) : [];
@@ -199,6 +204,19 @@ export async function POST(req: NextRequest) {
               })
               .returning();
             membershipId = membership.id;
+
+            // A Drop-In is bought for one specific class — book it now, as
+            // part of the payment, so the buyer leaves checkout booked.
+            if (dropInSessionId && pkg.name === DROP_IN_PACKAGE_NAME) {
+              const booked = await bookDropInClass({ userId, membershipId, sessionId: dropInSessionId });
+              if (!booked) {
+                await logError({
+                  source: "drop_in_checkout_booking",
+                  message: "Paid Drop-In's class was canceled or already started — left unbooked",
+                  context: { userId, membershipId, sessionId: dropInSessionId, checkoutId: checkout.id },
+                });
+              }
+            }
           }
 
           // Only the initial checkout counts as a redemption — autopay
@@ -212,7 +230,7 @@ export async function POST(req: NextRequest) {
             });
           }
 
-          await inviteDropInFriends(userId, packageId, friends.slice(0, friendCount));
+          await inviteDropInFriends(userId, packageId, friends.slice(0, friendCount), dropInSessionId);
 
           await notifyPurchase(userId, {
             name: pkg.name,

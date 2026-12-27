@@ -2,7 +2,7 @@ import { desc, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { locations, zellePayments } from "@/db/schema";
 import { updateZelleSettings, approveZellePayment, rejectZellePayment } from "@/app/actions/admin";
-import { formatDay, formatMoney, formatAttendanceSlots, fromStudioTime } from "@/lib/utils";
+import { formatDay, formatTime, formatMoney, formatAttendanceSlots, fromStudioTime } from "@/lib/utils";
 
 function parseRequestedSlots(raw: string | null): { locationId: number; weekday: number }[] {
   if (!raw) return [];
@@ -28,12 +28,12 @@ export default async function ZellePage({
     db.query.zelleSettings.findFirst(),
     db.query.zellePayments.findMany({
       where: eq(zellePayments.status, "pending"),
-      with: { user: true, package: true },
+      with: { user: true, package: true, session: { with: { location: true, classType: true } } },
       orderBy: [desc(zellePayments.createdAt)],
     }),
     db.query.zellePayments.findMany({
       where: ne(zellePayments.status, "pending"),
-      with: { user: true, package: true },
+      with: { user: true, package: true, session: { with: { location: true, classType: true } } },
       orderBy: [desc(zellePayments.reviewedAt)],
       limit: 20,
     }),
@@ -130,6 +130,13 @@ export default async function ZellePage({
                           {z.requestedStartDate
                             ? ` · starting ${formatDay(fromStudioTime(`${z.requestedStartDate}T00:00`))}`
                             : " · soonest available"}
+                        </p>
+                      ) : null}
+                      {z.session ? (
+                        <p className="mt-1 text-xs text-magenta-deep">
+                          Spot held: {z.session.classType.name} · {z.session.location.name} ·{" "}
+                          {formatDay(z.session.startsAt)} {formatTime(z.session.startsAt)}
+                          {z.session.canceled ? " (class canceled)" : ""} — booked on approval
                         </p>
                       ) : null}
                       <p className="mt-1 text-xs text-ink/40">

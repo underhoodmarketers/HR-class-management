@@ -385,7 +385,10 @@ export async function closeDropInForClass(membershipId: number, classEndsAt: Dat
     .where(
       and(
         eq(memberships.id, membershipId),
-        sql`${memberships.packageId} IN (SELECT id FROM ${packages} WHERE ${packages.name} = ${DROP_IN_PACKAGE_NAME})`
+        sql`${memberships.packageId} IN (SELECT id FROM ${packages} WHERE ${packages.name} = ${DROP_IN_PACKAGE_NAME})`,
+        // Several Drop-Ins kept by one buyer ("just me") share a membership
+        // — only close it out once the last of them is used.
+        sql`COALESCE(${memberships.creditsRemaining}, 0) <= 0`
       )
     );
 }

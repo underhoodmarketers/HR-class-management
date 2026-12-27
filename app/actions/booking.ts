@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { bookings, classSessions, memberships, users } from "@/db/schema";
 import { requireUser } from "@/lib/guards";
 import { getActiveMembership, closeDropInForClass, reopenDropIns } from "@/lib/queries";
+import { getHeldSeatCounts } from "@/lib/dropInClasses";
 import { DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 
 export async function bookClass(formData: FormData) {
@@ -43,7 +44,10 @@ export async function bookClass(formData: FormData) {
 
   // Capacity check.
   const bookedCount = classSession.bookings.filter((b) => b.status === "booked").length;
-  if (bookedCount >= classSession.capacity) return;
+  // Seats held for paid-but-not-yet-booked Drop-Ins (pending Zelle, pending
+  // friend invites) are taken too.
+  const heldCount = (await getHeldSeatCounts([classSession.id])).get(classSession.id) ?? 0;
+  if (bookedCount + heldCount >= classSession.capacity) return;
 
   // Purchased packages (not admin-added ones, which set dates deliberately)
   // don't start their clock until the customer's first booked class, so

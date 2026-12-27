@@ -8,6 +8,7 @@ import {
 } from "@stripe/react-stripe-js";
 import { createEmbeddedCheckout, validatePromoCode, type FriendInvite } from "@/app/actions/checkout";
 import DropInLocationPicker from "@/components/DropInLocationPicker";
+import DropInClassPicker from "@/components/DropInClassPicker";
 
 const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
   ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
@@ -33,6 +34,8 @@ export default function DropInBuyButton({
   const [error, setError] = useState<string | null>(null);
   const [detailsError, setDetailsError] = useState<string | null>(null);
 
+  const [locationId, setLocationId] = useState<number | null>(null);
+  const [sessionId, setSessionId] = useState<number | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [splitChoice, setSplitChoice] = useState<"self" | "friends" | null>(null);
   const [friends, setFriends] = useState<FriendInvite[]>([]);
@@ -44,6 +47,9 @@ export default function DropInBuyButton({
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
 
   const friendSlots = Math.max(quantity - 1, 0);
+  // Everyone in the purchase goes to the same class, so it needs a spot for
+  // the buyer plus each invited friend ("just me" uses 1 now, rest later).
+  const seatsNeeded = splitChoice === "friends" ? 1 + friendSlots : 1;
 
   const resizeFriends = (slots: number) => {
     setFriends((prev) => {
@@ -75,6 +81,10 @@ export default function DropInBuyButton({
   };
 
   const handleContinueFromDetails = () => {
+    if (!sessionId) {
+      setDetailsError("Pick the date and class you'd like to attend.");
+      return;
+    }
     if (quantity > 1 && !splitChoice) {
       setDetailsError("Let us know who these classes are for.");
       return;
@@ -96,19 +106,24 @@ export default function DropInBuyButton({
       "one_time",
       appliedCode ?? undefined,
       quantity,
-      splitChoice === "friends" ? friends : []
+      splitChoice === "friends" ? friends : [],
+      [],
+      undefined,
+      sessionId ?? undefined
     );
     if ("error" in result) {
       setError(result.error);
       throw new Error(result.error);
     }
     return result.clientSecret;
-  }, [packageId, appliedCode, quantity, splitChoice, friends]);
+  }, [packageId, appliedCode, quantity, splitChoice, friends, sessionId]);
 
   const handleClick = () => {
     setError(null);
     setDetailsError(null);
     setStage("details");
+    setLocationId(null);
+    setSessionId(null);
     setQuantity(1);
     setSplitChoice(null);
     setFriends([]);
@@ -123,7 +138,7 @@ export default function DropInBuyButton({
     if (!promoInput.trim()) return;
     setCheckingPromo(true);
     setPromoStatus(null);
-    const result = await validatePromoCode(promoInput, packageId);
+    const result = await validatePromoCode(promoInput, packageId, sessionId ?? undefined);
     setCheckingPromo(false);
     if (result.ok) {
       setAppliedCode(promoInput.trim().toUpperCase());
@@ -167,7 +182,16 @@ export default function DropInBuyButton({
               </p>
             ) : stage === "details" ? (
               <div className="space-y-4 p-2">
-                <DropInLocationPicker packageId={packageId} />
+                <DropInLocationPicker packageId={packageId} onChange={setLocationId} />
+                <DropInClassPicker
+                  locationId={locationId}
+                  seatsNeeded={seatsNeeded}
+                  value={sessionId}
+                  onChange={(id) => {
+                    setSessionId(id);
+                    setDetailsError(null);
+                  }}
+                />
                 <div>
                   <label className="label">How many Drop-Ins?</label>
                   <select
@@ -216,8 +240,9 @@ export default function DropInBuyButton({
                 {splitChoice === "friends" ? (
                   <div className="space-y-3">
                     <p className="text-xs text-ink/50">
-                      You&apos;ll keep 1 class for yourself — the other {friendSlots} will each get their
-                      own invite to sign the waiver and book.
+                      Everyone goes to the class you picked above. You&apos;re booked in now; the other{" "}
+                      {friendSlots} each get an invite to sign the waiver, and their spot is saved until they
+                      accept.
                     </p>
                     {friends.map((f, i) => (
                       <div key={i} className="space-y-2 rounded-xl border border-ink/10 p-3">

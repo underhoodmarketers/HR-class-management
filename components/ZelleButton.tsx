@@ -5,6 +5,7 @@ import { requestZellePayment } from "@/app/actions/zelle";
 import { SubmitButton } from "./SubmitButton";
 import SchedulePicker from "@/components/SchedulePicker";
 import DropInLocationPicker from "@/components/DropInLocationPicker";
+import DropInClassPicker from "@/components/DropInClassPicker";
 import { formatMoney } from "@/lib/utils";
 
 type Slot = { locationId: number; weekday: number };
@@ -27,6 +28,8 @@ export default function ZelleButton({
   const [open, setOpen] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [stage, setStage] = useState<"schedule" | "location" | "form">(isDropIn ? "location" : "schedule");
+  const [dropInLocationId, setDropInLocationId] = useState<number | null>(null);
+  const [dropInSessionId, setDropInSessionId] = useState<number | null>(null);
   const [schedule, setSchedule] = useState<{ slots: Slot[]; startDate: string | null; complete: boolean }>({
     slots: [],
     startDate: null,
@@ -41,6 +44,8 @@ export default function ZelleButton({
         type="button"
         onClick={() => {
           setStage(isDropIn ? "location" : "schedule");
+          setDropInLocationId(null);
+          setDropInSessionId(null);
           setOpen(true);
         }}
         className={className}
@@ -80,10 +85,24 @@ export default function ZelleButton({
               </div>
             ) : stage === "location" ? (
               <div className="space-y-4">
-                <DropInLocationPicker packageId={packageId} />
-                <button type="button" onClick={() => setStage("form")} className="btn-primary w-full">
+                <DropInLocationPicker packageId={packageId} onChange={setDropInLocationId} />
+                <DropInClassPicker
+                  locationId={dropInLocationId}
+                  value={dropInSessionId}
+                  onChange={setDropInSessionId}
+                  note="Your spot is saved while we confirm your Zelle payment, then you're booked in."
+                />
+                <button
+                  type="button"
+                  onClick={() => setStage("form")}
+                  disabled={!dropInSessionId}
+                  className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-40"
+                >
                   Continue
                 </button>
+                {!dropInSessionId ? (
+                  <p className="text-center text-xs text-ink/40">Pick your date and class above to continue.</p>
+                ) : null}
               </div>
             ) : (
               <>
@@ -102,6 +121,9 @@ export default function ZelleButton({
                   ) : null}
                   {schedule.startDate ? (
                     <input type="hidden" name="startDate" value={schedule.startDate} />
+                  ) : null}
+                  {isDropIn && dropInSessionId ? (
+                    <input type="hidden" name="sessionId" value={dropInSessionId} />
                   ) : null}
                   <div>
                     <div className="relative mb-1.5 flex items-center gap-1.5">
