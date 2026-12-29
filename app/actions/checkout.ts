@@ -11,6 +11,7 @@ import { stripeFeeCents, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 import { resolvePromoCode, promoClassWindowBounds } from "@/lib/promoCodes";
 import { listDropInClassOptions, validateDropInClass, type DropInClassOption } from "@/lib/dropInClasses";
 import { validateFriendGroup, formatPhone } from "@/lib/friendInvite";
+import { checkReferrerName, resolveReferrer } from "@/lib/referrals";
 import {
   getLocationClassWeekdays,
   nearestMatchingDate,
@@ -68,6 +69,22 @@ async function classFitsPromoWindow(
     };
   }
   return { ok: true };
+}
+
+/** Drop-In referral, step 1: is there a member by that name? (yes/no only) */
+export async function checkReferralName(name: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const session = await requireUser();
+  return checkReferrerName(session.userId, name);
+}
+
+/** Drop-In referral, step 2: confirm the referrer's last 4 phone digits. */
+export async function verifyReferral(
+  name: string,
+  last4: string
+): Promise<{ ok: true; displayName: string } | { ok: false; error: string }> {
+  const session = await requireUser();
+  const result = await resolveReferrer(session.userId, name, last4);
+  return result.ok ? { ok: true, displayName: result.displayName } : result;
 }
 
 /**
@@ -175,7 +192,8 @@ export async function createEmbeddedCheckout(
   friends: FriendInvite[] = [],
   slots: AttendanceSlot[] = [],
   startDate?: string,
-  sessionId?: number
+  sessionId?: number,
+  referral?: { name: string; last4: string }
 ): Promise<{ clientSecret: string } | { error: string }> {
   const session = await requireUser();
 
@@ -249,6 +267,16 @@ export async function createEmbeddedCheckout(
     dropInSessionId = sessionId;
   }
 
+  // Optional Drop-In referral: re-resolved here from the name + last 4
+  // digits the buyer confirmed (never an id sent by the browser). It
+  // becomes a pending referral once the payment succeeds.
+  let referrerUserId: number | null = null;
+  if (isDropIn && referral?.name.trim()) {
+    const resolved = await resolveReferrer(session.userId, referral.name, referral.last4, { countAttempt: false });
+    if (!resolved.ok) return { error: `Referral: ${resolved.error}` };
+    referrerUserId = resolved.referrerUserId;
+  }
+
   if (!stripeConfigured()) {
     return { error: "Payments aren't set up yet. Please contact the studio." };
   }
@@ -290,6 +318,7 @@ export async function createEmbeddedCheckout(
     ...(resolvedSlots.length > 0 ? { slots: JSON.stringify(resolvedSlots) } : {}),
     ...(resolvedStartDate ? { startDate: resolvedStartDate } : {}),
     ...(dropInSessionId ? { sessionId: String(dropInSessionId) } : {}),
+    ...(referrerUserId ? { referrerUserId: String(referrerUserId) } : {}),
   };
 
   const checkout = await stripe.checkout.sessions.create(

@@ -16,6 +16,7 @@ const errorMessages: Record<string, string> = {
   zelle_confirmation_required: "Enter your Zelle confirmation number to submit for review.",
   drop_in_class_required: "Pick the class you'd like to attend for your Drop-In.",
   drop_in_class_unavailable: "That class just filled up or is no longer available — please pick another.",
+  referral_invalid: "We couldn't confirm that referral — check the name and last 4 digits, or leave it blank.",
 };
 
 export default async function PortalPackages({

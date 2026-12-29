@@ -33,6 +33,7 @@ import { hashPassword } from "@/lib/auth";
 import { bookDropInClass, getHeldSeatCounts } from "@/lib/dropInClasses";
 import { contactErrorCode, formatPhone } from "@/lib/contact";
 import { isPartnerPlatform } from "@/lib/partners";
+import { createPendingReferral } from "@/lib/referrals";
 import {
   getActiveMembership,
   closeDropInForClass,
@@ -1758,6 +1759,15 @@ export async function approveZellePayment(formData: FormData) {
     .update(zellePayments)
     .set({ status: "approved", membershipId: membership.id, reviewedAt: new Date() })
     .where(eq(zellePayments.id, id));
+
+  // A referral confirmed when they submitted now waits on this Drop-In.
+  if (request.referrerUserId && request.package.name === DROP_IN_PACKAGE_NAME) {
+    await createPendingReferral({
+      referrerUserId: request.referrerUserId,
+      referredUserId: request.userId,
+      membershipId: membership.id,
+    });
+  }
 
   // A Drop-In's class was picked (and its seat held) when the customer
   // submitted — approving the payment turns that hold into the booking.

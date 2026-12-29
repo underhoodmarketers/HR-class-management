@@ -8,6 +8,7 @@ import { packages, zellePayments } from "@/db/schema";
 import { requireUser } from "@/lib/guards";
 import { resolveAttendanceSlots, resolveStartDate, type AttendanceSlot } from "@/lib/queries";
 import { validateDropInClass } from "@/lib/dropInClasses";
+import { resolveReferrer } from "@/lib/referrals";
 import { DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 
 export async function requestZellePayment(formData: FormData) {
@@ -45,6 +46,20 @@ export async function requestZellePayment(formData: FormData) {
     if (!classCheck.ok) redirect("/portal/packages?error=drop_in_class_unavailable");
   }
 
+  // Optional Drop-In referral, confirmed in the form by name + last 4.
+  let referrerUserId: number | null = null;
+  const referralName = String(formData.get("referralName") || "").trim();
+  if (pkg.name === DROP_IN_PACKAGE_NAME && referralName) {
+    const resolved = await resolveReferrer(
+      session.userId,
+      referralName,
+      String(formData.get("referralLast4") || ""),
+      { countAttempt: false }
+    );
+    if (!resolved.ok) redirect("/portal/packages?error=referral_invalid");
+    referrerUserId = resolved.referrerUserId;
+  }
+
   await db.insert(zellePayments).values({
     userId: session.userId,
     packageId: pkg.id,
@@ -54,6 +69,7 @@ export async function requestZellePayment(formData: FormData) {
     requestedSlots: resolvedSlots.length > 0 ? JSON.stringify(resolvedSlots) : null,
     requestedStartDate: resolvedStartDate,
     sessionId,
+    referrerUserId,
   });
 
   revalidatePath("/portal/packages");

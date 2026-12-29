@@ -6,6 +6,7 @@ import { SubmitButton } from "./SubmitButton";
 import SchedulePicker from "@/components/SchedulePicker";
 import DropInLocationPicker from "@/components/DropInLocationPicker";
 import DropInClassPicker from "@/components/DropInClassPicker";
+import ReferralField, { type ConfirmedReferral } from "@/components/ReferralField";
 import { formatMoney } from "@/lib/utils";
 
 type Slot = { locationId: number; weekday: number };
@@ -30,6 +31,7 @@ export default function ZelleButton({
   const [stage, setStage] = useState<"schedule" | "location" | "form">(isDropIn ? "location" : "schedule");
   const [dropInLocationId, setDropInLocationId] = useState<number | null>(null);
   const [dropInSessionId, setDropInSessionId] = useState<number | null>(null);
+  const [referral, setReferral] = useState<ConfirmedReferral | null>(null);
   const [schedule, setSchedule] = useState<{ slots: Slot[]; startDate: string | null; complete: boolean }>({
     slots: [],
     startDate: null,
@@ -46,6 +48,7 @@ export default function ZelleButton({
           setStage(isDropIn ? "location" : "schedule");
           setDropInLocationId(null);
           setDropInSessionId(null);
+          setReferral(null);
           setOpen(true);
         }}
         className={className}
@@ -92,6 +95,7 @@ export default function ZelleButton({
                   onChange={setDropInSessionId}
                   note="Your spot is saved while we confirm your Zelle payment, then you're booked in."
                 />
+                <ReferralField value={referral} onChange={setReferral} />
                 <button
                   type="button"
                   onClick={() => setStage("form")}
@@ -124,6 +128,12 @@ export default function ZelleButton({
                   ) : null}
                   {isDropIn && dropInSessionId ? (
                     <input type="hidden" name="sessionId" value={dropInSessionId} />
+                  ) : null}
+                  {isDropIn && referral ? (
+                    <>
+                      <input type="hidden" name="referralName" value={referral.name} />
+                      <input type="hidden" name="referralLast4" value={referral.last4} />
+                    </>
                   ) : null}
                   <div>
                     <div className="relative mb-1.5 flex items-center gap-1.5">

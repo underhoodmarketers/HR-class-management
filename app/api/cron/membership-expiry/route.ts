@@ -7,6 +7,7 @@ import { getActiveMembership } from "@/lib/queries";
 import { sendMembershipReminderEmail, sendMembershipExpiredEmail } from "@/lib/email";
 import { fromStudioTime, addStudioDays, studioDateKey, formatDay, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 import { logError } from "@/lib/logging";
+import { processReferralRewards } from "@/lib/referrals";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -154,5 +155,18 @@ export async function GET(req: NextRequest) {
       .where(eq(memberships.id, m.id));
   }
 
-  return NextResponse.json({ ok: true, remindersSent, expiredSent });
+  // Referral rewards: a referrer earns a banked makeup credit once the
+  // person they referred has attended their Drop-In class.
+  let referrals = { rewarded: 0, voided: 0 };
+  try {
+    referrals = await processReferralRewards();
+  } catch (err) {
+    await logError({
+      source: "cron_referral_rewards",
+      message: err instanceof Error ? err.message : String(err),
+      context: {},
+    });
+  }
+
+  return NextResponse.json({ ok: true, remindersSent, expiredSent, referrals });
 }

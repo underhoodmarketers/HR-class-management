@@ -9,6 +9,7 @@ import {
 import { createEmbeddedCheckout, validatePromoCode, type FriendInvite } from "@/app/actions/checkout";
 import DropInLocationPicker from "@/components/DropInLocationPicker";
 import DropInClassPicker from "@/components/DropInClassPicker";
+import ReferralField, { type ConfirmedReferral } from "@/components/ReferralField";
 import { validateFriendGroup, hasFriendErrors, type FriendFieldErrors } from "@/lib/friendInvite";
 
 const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
@@ -37,6 +38,7 @@ export default function DropInBuyButton({
 
   const [locationId, setLocationId] = useState<number | null>(null);
   const [sessionId, setSessionId] = useState<number | null>(null);
+  const [referral, setReferral] = useState<ConfirmedReferral | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [splitChoice, setSplitChoice] = useState<"self" | "friends" | null>(null);
   const [friends, setFriends] = useState<FriendInvite[]>([]);
@@ -114,14 +116,15 @@ export default function DropInBuyButton({
       splitChoice === "friends" ? friends : [],
       [],
       undefined,
-      sessionId ?? undefined
+      sessionId ?? undefined,
+      referral ? { name: referral.name, last4: referral.last4 } : undefined
     );
     if ("error" in result) {
       setError(result.error);
       throw new Error(result.error);
     }
     return result.clientSecret;
-  }, [packageId, appliedCode, quantity, splitChoice, friends, sessionId]);
+  }, [packageId, appliedCode, quantity, splitChoice, friends, sessionId, referral]);
 
   const handleClick = () => {
     setError(null);
@@ -129,6 +132,7 @@ export default function DropInBuyButton({
     setStage("details");
     setLocationId(null);
     setSessionId(null);
+    setReferral(null);
     setQuantity(1);
     setSplitChoice(null);
     setFriends([]);
@@ -198,6 +202,7 @@ export default function DropInBuyButton({
                     setDetailsError(null);
                   }}
                 />
+                <ReferralField value={referral} onChange={setReferral} />
                 <div>
                   <label className="label">How many Drop-Ins?</label>
                   <select

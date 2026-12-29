@@ -10,6 +10,7 @@ import { sendPackagePurchaseEmail, sendDropInInviteEmail } from "@/lib/email";
 import { fromStudioTime, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 import { promoClassWindowBounds } from "@/lib/promoCodes";
 import { bookDropInClass } from "@/lib/dropInClasses";
+import { createPendingReferral } from "@/lib/referrals";
 import { logError } from "@/lib/logging";
 
 function parseSlots(raw: string | undefined): AttendanceSlot[] {
@@ -204,6 +205,13 @@ export async function POST(req: NextRequest) {
               })
               .returning();
             membershipId = membership.id;
+
+            // A referral confirmed at checkout waits on this Drop-In: the
+            // referrer earns a free class once this person attends.
+            const referrerUserId = Number(checkout.metadata?.referrerUserId) || null;
+            if (referrerUserId && pkg.name === DROP_IN_PACKAGE_NAME) {
+              await createPendingReferral({ referrerUserId, referredUserId: userId, membershipId });
+            }
 
             // A Drop-In is bought for one specific class — book it now, as
             // part of the payment, so the buyer leaves checkout booked.

@@ -293,6 +293,10 @@ export const zellePayments = pgTable("zelle_payments", {
   // held (counted against capacity) while this request is pending, and it
   // becomes a real booking when an admin approves.
   sessionId: integer("session_id").references(() => classSessions.id, { onDelete: "set null" }),
+  // Drop-In only: the existing customer who referred this buyer (confirmed
+  // at checkout by name + last 4 phone digits). Becomes a pending referral
+  // when an admin approves the payment.
+  referrerUserId: integer("referrer_user_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
 });
@@ -387,6 +391,32 @@ export const locationRevenueHistory = pgTable("location_revenue_history", {
   amountCents: integer("amount_cents").notNull(),
   comment: text("comment"),
 });
+
+// ---------- Referrals ----------
+// A new customer named an existing one as their referrer when buying a
+// Drop-In (confirmed by name + the referrer's last 4 phone digits). The
+// referrer earns a free class on their package, with its expiry moved to
+// their next class date, once the referred person actually attends their
+// Drop-In class — checked by the daily cron (lib/referrals.ts). Each person can
+// be referred only once (unique referredUserId).
+export const referrals = pgTable(
+  "referrals",
+  {
+    id: serial("id").primaryKey(),
+    referrerUserId: integer("referrer_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    referredUserId: integer("referred_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // The referred person's Drop-In whose attended class triggers the reward.
+    membershipId: integer("membership_id").references(() => memberships.id, { onDelete: "set null" }),
+    status: varchar("status", { length: 16 }).notNull().default("pending"), // pending | rewarded | void
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => ({ referredUniq: uniqueIndex("referrals_referred_user_idx").on(t.referredUserId) })
+);
 
 // ---------- Drop-In friend invites ----------
 // When a customer buys more than one Drop-In credit and splits some with
@@ -546,6 +576,12 @@ export const locationExpensesRelations = relations(locationExpenses, ({ one }) =
 
 export const locationRevenueHistoryRelations = relations(locationRevenueHistory, ({ one }) => ({
   location: one(locations, { fields: [locationRevenueHistory.locationId], references: [locations.id] }),
+}));
+
+export const referralsRelations = relations(referrals, ({ one }) => ({
+  referrer: one(users, { fields: [referrals.referrerUserId], references: [users.id], relationName: "referrer" }),
+  referred: one(users, { fields: [referrals.referredUserId], references: [users.id], relationName: "referred" }),
+  membership: one(memberships, { fields: [referrals.membershipId], references: [memberships.id] }),
 }));
 
 export const dropInInvitesRelations = relations(dropInInvites, ({ one }) => ({

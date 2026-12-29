@@ -13,6 +13,13 @@ import NotesCard from "@/components/NotesCard";
 import TrialCreditCard from "@/components/TrialCreditCard";
 import { CONTACT_ERROR_MESSAGES } from "@/lib/contact";
 import { partnerLabel } from "@/lib/partners";
+import { getReferralSummary } from "@/lib/referrals";
+
+const REFERRAL_STATUS: Record<string, string> = {
+  pending: "credit after their first class",
+  rewarded: "free class credited",
+  void: "no class attended",
+};
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +76,7 @@ export default async function CustomerDetail({
   if (!customer || customer.role !== "customer") notFound();
 
   const now = new Date();
+  const referralSummary = await getReferralSummary(customer.id);
   const allBookings = await db.query.bookings.findMany({
     where: eq(bookings.userId, id),
     with: { session: { with: { classType: true, location: true } } },
@@ -197,6 +205,34 @@ export default async function CustomerDetail({
               </span>
             ) : null}
           </p>
+          {referralSummary.referredBy || referralSummary.referred.length > 0 ? (
+            <p className="mt-1 text-sm text-ink/50">
+              {referralSummary.referredBy ? (
+                <>
+                  Referred by{" "}
+                  <Link href={`/admin/customers/${referralSummary.referredBy.referrer.id}`} className="text-magenta-deep hover:underline">
+                    {referralSummary.referredBy.referrer.name}
+                  </Link>{" "}
+                  ({REFERRAL_STATUS[referralSummary.referredBy.status] ?? referralSummary.referredBy.status})
+                </>
+              ) : null}
+              {referralSummary.referredBy && referralSummary.referred.length > 0 ? " · " : null}
+              {referralSummary.referred.length > 0 ? (
+                <>
+                  Referred {referralSummary.referred.length}:{" "}
+                  {referralSummary.referred.map((r, i) => (
+                    <span key={r.id}>
+                      {i > 0 ? ", " : null}
+                      <Link href={`/admin/customers/${r.referred.id}`} className="text-magenta-deep hover:underline">
+                        {r.referred.name}
+                      </Link>{" "}
+                      ({REFERRAL_STATUS[r.status] ?? r.status})
+                    </span>
+                  ))}
+                </>
+              ) : null}
+            </p>
+          ) : null}
         </div>
         <ConfirmDeleteButton
           id={customer.id}
