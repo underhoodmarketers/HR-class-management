@@ -3,23 +3,26 @@ import { cache } from "react";
 import { db } from "@/db";
 import type { StudioSettings } from "@/db/schema";
 
-/** Built-in values used until a school saves its own settings. */
+/**
+ * Neutral values used only before a school's settings row exists (a fresh
+ * copy before /setup). Every real school has its own row.
+ */
 export const DEFAULT_SETTINGS: StudioSettings = {
   id: 0,
-  name: "Holistic Rhythm",
-  tagline: "Bollywood dance fitness",
+  name: "Studio",
+  tagline: null,
   logoDataUrl: null,
   logoScale: 100,
   brandColor: "#C2185B",
   accentColor: "#FF7B00",
-  contactEmail: "team@myholisticrhythm.com",
+  contactEmail: null,
   contactPhone: null,
-  websiteUrl: "https://myholisticrhythm.com",
-  emailFromName: "Holistic Rhythm",
-  replyToEmail: "team@myholisticrhythm.com",
+  websiteUrl: null,
+  emailFromName: null,
+  replyToEmail: null,
   instructorRateCents: 2500,
-  classpassEnabled: true,
-  gympassEnabled: true,
+  classpassEnabled: false,
+  gympassEnabled: false,
   cardPaymentsEnabled: true,
   cardFeeToCustomer: true,
   updatedAt: new Date(0),
