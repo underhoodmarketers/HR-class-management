@@ -9,27 +9,95 @@ import type { StudioSettings } from "@/db/schema";
 const MAX_BYTES = 300 * 1024;
 
 /**
- * Shrinks a large raster logo in the browser (max 800px wide, WebP, then
- * PNG if WebP isn't supported) so phone photos and big exports fit under
- * the 300 KB limit. SVGs and small files are left as they are.
+ * Prepares a raster logo in the browser:
+ *  1. makes a plain background transparent — the colour of the corners,
+ *     flood-filled inward from the edges only, so white inside the logo
+ *     is kept (skipped when the image already has transparency);
+ *  2. trims the empty border, so the artwork fills the logo spot;
+ *  3. shrinks it (max 800px wide, WebP or PNG) to fit under 300 KB.
+ * SVGs are left as they are.
  */
-async function shrinkLogo(file: File): Promise<File> {
-  if (file.type === "image/svg+xml" || file.size <= MAX_BYTES) return file;
+async function prepareLogo(file: File): Promise<{ file: File; trimmed: boolean }> {
+  if (file.type === "image/svg+xml") return { file, trimmed: false };
   const bitmap = await createImageBitmap(file);
-  for (const width of [800, 600, 400]) {
-    const scale = Math.min(1, width / bitmap.width);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    for (const type of ["image/webp", "image/png"]) {
-      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, type, 0.9));
-      if (blob && blob.type === type && blob.size <= MAX_BYTES) {
-        return new File([blob], file.name.replace(/\.[^.]+$/, "") + (type === "image/webp" ? ".webp" : ".png"), { type });
+  const W = bitmap.width;
+  const H = bitmap.height;
+  const src = document.createElement("canvas");
+  src.width = W;
+  src.height = H;
+  const ctx = src.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(bitmap, 0, 0);
+  const img = ctx.getImageData(0, 0, W, H);
+  const d = img.data;
+
+  let hasAlpha = false;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 250) { hasAlpha = true; break; }
+
+  if (!hasAlpha) {
+    // Background = top-left corner colour, if all four corners agree.
+    const at = (x: number, y: number) => (y * W + x) * 4;
+    const bg = [d[0], d[1], d[2]];
+    const near = (i: number) =>
+      Math.abs(d[i] - bg[0]) < 24 && Math.abs(d[i + 1] - bg[1]) < 24 && Math.abs(d[i + 2] - bg[2]) < 24;
+    const corners = [at(W - 1, 0), at(0, H - 1), at(W - 1, H - 1)];
+    if (corners.every(near)) {
+      const seen = new Uint8Array(W * H);
+      const stack: number[] = [];
+      for (let x = 0; x < W; x++) stack.push(x, (H - 1) * W + x);
+      for (let y = 0; y < H; y++) stack.push(y * W, y * W + W - 1);
+      while (stack.length) {
+        const p = stack.pop()!;
+        if (seen[p]) continue;
+        seen[p] = 1;
+        if (!near(p * 4)) continue;
+        d[p * 4 + 3] = 0;
+        const x = p % W;
+        if (x > 0) stack.push(p - 1);
+        if (x < W - 1) stack.push(p + 1);
+        if (p >= W) stack.push(p - W);
+        if (p < W * (H - 1)) stack.push(p + W);
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+  }
+
+  // Trim to the visible pixels, with a small margin.
+  let minX = W, minY = H, maxX = -1, maxY = -1;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (d[(y * W + x) * 4 + 3] > 16) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
       }
     }
   }
-  return file; // still too big: the server explains the limit
+  if (maxX < 0) return { file, trimmed: false }; // nothing visible: leave it
+  const pad = Math.round(Math.max(maxX - minX, maxY - minY) * 0.03);
+  minX = Math.max(0, minX - pad);
+  minY = Math.max(0, minY - pad);
+  maxX = Math.min(W - 1, maxX + pad);
+  maxY = Math.min(H - 1, maxY + pad);
+  const cw = maxX - minX + 1;
+  const ch = maxY - minY + 1;
+  const trimmed = cw < W * 0.95 || ch < H * 0.95 || !hasAlpha;
+
+  for (const width of [800, 600, 400]) {
+    const scale = Math.min(1, width / cw);
+    const out = document.createElement("canvas");
+    out.width = Math.round(cw * scale);
+    out.height = Math.round(ch * scale);
+    out.getContext("2d")!.drawImage(src, minX, minY, cw, ch, 0, 0, out.width, out.height);
+    for (const type of ["image/webp", "image/png"]) {
+      const blob = await new Promise<Blob | null>((r) => out.toBlob(r, type, 0.92));
+      if (blob && blob.type === type && blob.size <= MAX_BYTES) {
+        const name = file.name.replace(/\.[^.]+$/, "") + (type === "image/webp" ? ".webp" : ".png");
+        return { file: new File([blob], name, { type }), trimmed };
+      }
+    }
+  }
+  return { file, trimmed: false }; // still too big: the server explains the limit
 }
 
 export default function SettingsForm({ settings, hasLogo, logoVersion }: { settings: Omit<StudioSettings, "logoDataUrl" | "updatedAt">; hasLogo: boolean; logoVersion: number }) {
@@ -51,12 +119,16 @@ export default function SettingsForm({ settings, hasLogo, logoVersion }: { setti
       return;
     }
     try {
-      const small = await shrinkLogo(file);
+      const { file: small, trimmed } = await prepareLogo(file);
       if (small !== file) {
         const dt = new DataTransfer();
         dt.items.add(small);
         input.files = dt.files;
-        setLogoNote(`Resized from ${Math.round(file.size / 1024)} KB to ${Math.round(small.size / 1024)} KB.`);
+        setLogoNote(
+          trimmed
+            ? "Trimmed the empty space around your logo and made its background see-through."
+            : `Resized from ${Math.round(file.size / 1024)} KB to ${Math.round(small.size / 1024)} KB.`
+        );
       }
       if (small.size > MAX_BYTES) setLogoNote("This image is too large even after resizing. Try a smaller file.");
       setLogoPreview(URL.createObjectURL(small));
@@ -94,12 +166,12 @@ export default function SettingsForm({ settings, hasLogo, logoVersion }: { setti
           {logoPreview ? (
             <div className="mt-2 flex items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={logoPreview} alt="New logo preview" className="h-12 w-auto rounded" />
+              <img src={logoPreview} alt="New logo preview" className="h-14 w-auto rounded bg-cream p-1" />
               <span className="text-xs text-ink/50">New logo. Click “Save settings” to use it.</span>
             </div>
           ) : null}
           {logoNote ? <p className="mt-1 text-xs text-ink/60">{logoNote}</p> : null}
-          <p className="mt-1 text-xs text-ink/40">PNG, JPG, WebP or SVG. Big images are resized automatically. A wide logo on a transparent background works best.</p>
+          <p className="mt-1 text-xs text-ink/40">PNG, JPG, WebP or SVG. Empty borders and plain backgrounds are removed automatically, and big images are resized.</p>
         </div>
       </section>
 
