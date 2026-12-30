@@ -12,7 +12,7 @@ import {
 } from "@/app/actions/admin";
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
 import { formatDay, formatMoney } from "@/lib/utils";
-import { getLocationLedgers } from "@/lib/financeLedger";
+import { getLocationLedgers, getCarryOverInto, studioYear, type CarryOverRow } from "@/lib/financeLedger";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +47,7 @@ export default async function LocationFinancesPage({
     q?: string;
     saved?: string;
     error?: string;
+    year?: string;
   };
 }) {
   await requireAdmin();
@@ -58,14 +59,47 @@ export default async function LocationFinancesPage({
       ? { tone: "ok" as const, text: "Saved." }
       : null;
 
-  const [rows, activeStudios] = await Promise.all([
+  // Each calendar year (studio time) starts fresh. Money paid in one year
+  // for classes taken in the next is shown as a carry-over, not income twice.
+  const currentYear = studioYear(new Date());
+  const year = Number(searchParams.year) >= 2000 && Number(searchParams.year) <= 2100 ? Number(searchParams.year) : currentYear;
+
+  const [allRows, activeStudios, carryIn, carryOut] = await Promise.all([
     getLocationLedgers(),
     db
       .select({ id: locations.id, name: locations.name })
       .from(locations)
       .where(and(eq(locations.active, true), isNull(locations.archivedAt)))
       .orderBy(locations.id),
+    getCarryOverInto(year),
+    getCarryOverInto(year + 1),
   ]);
+
+  const dataYears = new Set(allRows.flatMap((r) => r.ledger.map((row) => studioYear(row.date))));
+  dataYears.add(currentYear);
+  const intoNextYear = year === currentYear ? carryOut : await getCarryOverInto(currentYear + 1);
+  if ([...intoNextYear.values()].some((l) => l.length > 0)) dataYears.add(currentYear + 1);
+  const years = [...dataYears].sort((a, b) => a - b);
+
+  // This year's ledger per studio; carry-over entries stay listed but aren't counted.
+  const rows = allRows
+    .map((r) => {
+      const ledger = r.ledger.filter((row) => studioYear(row.date) === year);
+      const totalRevenueCents = ledger.filter((x) => x.type === "Revenue" && !x.carryOver).reduce((a, x) => a + x.amountCents, 0);
+      const totalExpenseCents = -ledger.filter((x) => x.type === "Expense").reduce((a, x) => a + x.amountCents, 0);
+      return { ...r, ledger, totalRevenueCents, totalExpenseCents, netCents: totalRevenueCents - totalExpenseCents };
+    })
+    .filter((r) => r.ledger.length > 0 || (carryIn.get(r.location.id)?.length ?? 0) > 0);
+
+  const sumCarry = (m: Map<number, CarryOverRow[]>, loc?: number) =>
+    [...m.entries()].filter(([l]) => loc === undefined || l === loc).flatMap(([, list]) => list).reduce((a, c) => a + c.valueCents, 0);
+  const manualCarryIn = (loc?: number) =>
+    rows
+      .filter((r) => loc === undefined || r.location.id === loc)
+      .flatMap((r) => r.ledger.filter((x) => x.carryOver))
+      .reduce((a, x) => a + x.amountCents, 0);
+  const carriedInTotal = sumCarry(carryIn) + manualCarryIn();
+  const carryingOutTotal = year <= currentYear ? sumCarry(carryOut) : 0;
 
   const grandRevenue = rows.reduce((sum, r) => sum + r.totalRevenueCents, 0);
   const grandExpense = rows.reduce((sum, r) => sum + r.totalExpenseCents, 0);
@@ -117,10 +151,10 @@ export default async function LocationFinancesPage({
         })
     : [];
 
-  const filteredTotalCents = filteredLedger.reduce((sum, r) => sum + r.amountCents, 0);
+  const filteredTotalCents = filteredLedger.filter((r) => !r.carryOver).reduce((sum, r) => sum + r.amountCents, 0);
   const filtersActive = typeFilter !== "all" || q.length > 0;
 
-  const baseParams = { loc: String(activeLocationId ?? ""), sort: sortField, dir: sortDir, type: typeFilter, q: searchParams.q };
+  const baseParams = { year: String(year), loc: String(activeLocationId ?? ""), sort: sortField, dir: sortDir, type: typeFilter, q: searchParams.q };
   // Sent with every add/delete so the action can bring the admin back to
   // this same studio tab and filters, not the default first studio.
   const returnTo = buildUrl(baseParams, {});
@@ -152,10 +186,13 @@ export default async function LocationFinancesPage({
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-600">Revenue &amp; expenses</h1>
-          <p className="text-sm text-ink/50">By studio, all-time through today. Updates as customers sign up.</p>
+          <p className="text-sm text-ink/50">
+            By studio, {year === currentYear ? `${year} so far` : String(year)}. Each year starts fresh; money paid in one
+            year for classes in the next is shown as a carry-over.
+          </p>
         </div>
         <div className="flex items-center gap-3">
-          <a href="/admin/location-finances/export" className="btn-subtle">
+          <a href={`/admin/location-finances/export?year=${year}`} className="btn-subtle">
             Export CSV
           </a>
           <Link href="/admin" className="text-sm text-magenta">← Dashboard</Link>
@@ -174,22 +211,58 @@ export default async function LocationFinancesPage({
         </div>
       ) : null}
 
+      <div className="flex flex-wrap gap-1.5">
+        {years.map((y) => (
+          <Link
+            key={y}
+            href={buildUrl({}, { year: String(y) })}
+            className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+              y === year ? "bg-ink text-white" : "bg-white text-ink/60 shadow-card hover:bg-blush"
+            }`}
+          >
+            {y}
+          </Link>
+        ))}
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="card p-5">
-          <p className="text-sm text-ink/50">Revenue</p>
+          <p className="text-sm text-ink/50">Revenue {year}</p>
           <p className="mt-1 font-display text-3xl font-600 text-magenta">{formatMoney(grandRevenue)}</p>
         </div>
         <div className="card p-5">
-          <p className="text-sm text-ink/50">Expenses</p>
+          <p className="text-sm text-ink/50">Expenses {year}</p>
           <p className="mt-1 font-display text-3xl font-600 text-magenta">{formatMoney(grandExpense)}</p>
         </div>
         <div className="card p-5">
-          <p className="text-sm text-ink/50">Net</p>
+          <p className="text-sm text-ink/50">Net {year}</p>
           <p className={`mt-1 font-display text-3xl font-600 ${grandRevenue - grandExpense < 0 ? "text-red-600" : "text-emerald-600"}`}>
             {formatMoney(grandRevenue - grandExpense)}
           </p>
         </div>
       </div>
+
+      {carriedInTotal > 0 || carryingOutTotal > 0 ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="card p-5">
+            <p className="text-sm text-ink/50">Carried in from {year - 1}</p>
+            <p className="mt-1 font-display text-2xl font-600">{formatMoney(carriedInTotal)}</p>
+            <p className="mt-1 text-xs text-ink/40">
+              Paid in {year - 1} for classes in {year}. Not counted in {year} revenue.
+            </p>
+          </div>
+          {year <= currentYear ? (
+            <div className="card p-5">
+              <p className="text-sm text-ink/50">Carrying into {year + 1}</p>
+              <p className="mt-1 font-display text-2xl font-600">{formatMoney(carryingOutTotal)}</p>
+              <p className="mt-1 text-xs text-ink/40">
+                Part of {year} revenue already paid for classes still to come in {year + 1}
+                {year === currentYear ? ", as of today" : ""}.
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {activeStudios.length > 0 ? (
         <form action={addSharedExpense} className="card p-5">
@@ -344,6 +417,11 @@ export default async function LocationFinancesPage({
                             {row.type}
                           </span>
                           {row.category ? <span className="ml-1.5 text-xs text-ink/40">{row.category}</span> : null}
+                          {row.carryOver ? (
+                            <span className="badge ml-1.5 bg-amber-100 text-amber-800" title={`Paid in ${year - 1}; not counted in ${year}`}>
+                              Carried in
+                            </span>
+                          ) : null}
                         </td>
                         <td className="px-5 py-2 text-ink/70">
                           {row.customerId ? (
@@ -359,7 +437,7 @@ export default async function LocationFinancesPage({
                         </td>
                         <td
                           className={`whitespace-nowrap px-5 py-2 text-right font-medium ${
-                            row.amountCents < 0 ? "text-red-600" : "text-emerald-600"
+                            row.carryOver ? "text-ink/35 line-through" : row.amountCents < 0 ? "text-red-600" : "text-emerald-600"
                           }`}
                         >
                           {row.amountCents < 0 ? "-" : ""}
@@ -417,6 +495,19 @@ export default async function LocationFinancesPage({
                 </table>
               </div>
 
+              <CarryPanel
+                title={`Carried in from ${year - 1}`}
+                note={`Packages paid for in ${year - 1} with classes left on Jan 1, ${year}. Not counted in ${year} revenue.`}
+                rows={carryIn.get(active.location.id) ?? []}
+              />
+              {year <= currentYear ? (
+                <CarryPanel
+                  title={`Carrying into ${year + 1}`}
+                  note={`Packages paid for in ${year} with classes left on Jan 1, ${year + 1}${year === currentYear ? " (as of today)" : ""}. Already in ${year} revenue.`}
+                  rows={carryOut.get(active.location.id) ?? []}
+                />
+              ) : null}
+
               <form action={addLocationRevenue} className="flex flex-wrap items-end gap-2 border-t border-ink/5 p-5">
                 <input type="hidden" name="returnTo" value={returnTo} />
                 <input type="hidden" name="locationId" value={active.location.id} />
@@ -441,6 +532,10 @@ export default async function LocationFinancesPage({
                   <label className="label">Note</label>
                   <input name="comment" className="input py-1.5 text-sm" />
                 </div>
+                <label className="flex items-center gap-1.5 pb-2 text-xs text-ink/60" title="Paid in an earlier year for classes this year">
+                  <input type="checkbox" name="isCarryOver" />
+                  Paid last year
+                </label>
                 <button type="submit" className="btn-primary px-4 py-1.5 text-sm">
                   Add revenue
                 </button>
@@ -474,5 +569,40 @@ export default async function LocationFinancesPage({
         </>
       )}
     </div>
+  );
+}
+
+function CarryPanel({ title, note, rows }: { title: string; note: string; rows: CarryOverRow[] }) {
+  if (rows.length === 0) return null;
+  const total = rows.reduce((a, r) => a + r.valueCents, 0);
+  return (
+    <details className="border-t border-ink/5 p-5">
+      <summary className="flex cursor-pointer items-center justify-between gap-3">
+        <span className="font-600">
+          {title} <span className="text-sm font-400 text-ink/50">· {rows.length} package{rows.length === 1 ? "" : "s"}</span>
+        </span>
+        <span className="font-600">{formatMoney(total)}</span>
+      </summary>
+      <p className="mt-2 text-xs text-ink/50">{note}</p>
+      <table className="mt-3 w-full text-sm">
+        <tbody className="divide-y divide-ink/5">
+          {rows.map((r) => (
+            <tr key={`${r.membershipId}`}>
+              <td className="py-1.5 pr-3">
+                <Link href={`/admin/customers/${r.customerId}`} className="hover:text-magenta-deep hover:underline">
+                  {r.customerName}
+                </Link>{" "}
+                <span className="text-ink/50">— {r.packageName}</span>
+              </td>
+              <td className="py-1.5 pr-3 text-xs text-ink/50">
+                {r.remaining}
+                {r.splitAcross > 1 ? ` · split across ${r.splitAcross} studios` : ""}
+              </td>
+              <td className="whitespace-nowrap py-1.5 text-right font-medium">{formatMoney(r.valueCents)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
   );
 }

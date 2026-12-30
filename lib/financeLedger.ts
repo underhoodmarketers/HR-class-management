@@ -1,8 +1,8 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, isNotNull, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { bookings, classSessions, locationExpenses, locationRevenueHistory, locations, memberships, users, zellePayments } from "@/db/schema";
-import { fromStudioTime, studioDateKey, monthLabel } from "./utils";
+import { fromStudioTime, studioDateKey, monthLabel, formatDay } from "./utils";
 import { getSettings } from "./settings";
 
 export type LedgerRow = {
@@ -15,6 +15,20 @@ export type LedgerRow = {
   customerId?: number; // present only for rows tied to a real customer account
   category?: string; // present only on Expense rows — the manual category, or "Instructor" for live-computed pay
   sharedAcross?: number; // present only on a share of an expense split across several studios (e.g. insurance)
+  carryOver?: boolean; // a manual entry paid in an earlier year — listed, not counted as revenue
+};
+
+/** One package's value still to be used after a year boundary. */
+export type CarryOverRow = {
+  membershipId: number;
+  customerId: number;
+  customerName: string;
+  packageName: string;
+  /** "3 classes left", "unlimited, 41 days left", "starts Jan 4". */
+  remaining: string;
+  /** This studio's share of the unused value. */
+  valueCents: number;
+  splitAcross: number;
 };
 
 // Some imported sheet comments have embedded newlines — collapse to a
@@ -138,6 +152,7 @@ export async function getLocationLedgers() {
           ),
           amountCents: r.amountCents,
           revenueId: r.id,
+          ...(r.isCarryOver ? { carryOver: true } : {}),
         });
       }
       for (const m of liveMemberships) {
@@ -215,7 +230,10 @@ export async function getLocationLedgers() {
       const cleaned = ledger.filter((row) => row.amountCents !== 0);
       cleaned.sort((a, b) => a.date.getTime() - b.date.getTime());
 
-      const totalRevenueCents = cleaned.filter((r) => r.type === "Revenue").reduce((sum, r) => sum + r.amountCents, 0);
+      // Carry-over entries were income in an earlier year.
+      const totalRevenueCents = cleaned
+        .filter((r) => r.type === "Revenue" && !r.carryOver)
+        .reduce((sum, r) => sum + r.amountCents, 0);
       const totalExpenseCents = -cleaned.filter((r) => r.type === "Expense").reduce((sum, r) => sum + r.amountCents, 0);
       const netCents = totalRevenueCents - totalExpenseCents;
 
@@ -224,4 +242,127 @@ export async function getLocationLedgers() {
     .filter((r) => r.ledger.length > 0);
 
   return rows;
+}
+
+/** Midnight on Jan 1 of a year, studio time. */
+export function yearStart(year: number): Date {
+  return fromStudioTime(`${year}-01-01T00:00`);
+}
+
+/** The studio-time calendar year of an instant. */
+export function studioYear(d: Date): number {
+  return Number(studioDateKey(d).slice(0, 4));
+}
+
+/**
+ * Packages paid for before Jan 1 of `year` that still have classes (or, for
+ * unlimited packages, days) left on that date — money received in the
+ * previous year for classes taken in this one. Per studio, using the same
+ * paid amounts and studio split as the ledger. When the boundary is still
+ * in the future this is a projection from today's bookings.
+ */
+export async function getCarryOverInto(year: number): Promise<Map<number, CarryOverRow[]>> {
+  const boundary = yearStart(year);
+  const now = new Date();
+
+  const [candidates, approvedZelle] = await Promise.all([
+    db.query.memberships.findMany({
+      where: and(
+        lt(memberships.createdAt, boundary),
+        gt(memberships.endsAt, boundary),
+        inArray(memberships.billingType, ["one_time", "recurring", "zelle"])
+      ),
+      with: { package: true, user: { columns: { name: true }, with: { locations: true } } },
+    }),
+    db.query.zellePayments.findMany({
+      where: eq(zellePayments.status, "approved"),
+      columns: { membershipId: true, amountCents: true },
+    }),
+  ]);
+  const zelleById = new Map(
+    approvedZelle.filter((z) => z.membershipId !== null).map((z) => [z.membershipId as number, z.amountCents])
+  );
+  // Same rule as the ledger: only memberships that were really paid for.
+  const paid = candidates.filter((m) => m.stripeSessionId !== null || zelleById.has(m.id));
+  if (paid.length === 0) return new Map();
+
+  // Classes already booked after the boundary used credits that belong to
+  // the new year; count them back in. Makeup-credit bookings don't draw on
+  // the package.
+  const later = await db
+    .select({ membershipId: bookings.membershipId, n: count() })
+    .from(bookings)
+    .innerJoin(classSessions, eq(classSessions.id, bookings.sessionId))
+    .where(
+      and(
+        inArray(bookings.membershipId, paid.map((m) => m.id)),
+        eq(bookings.status, "booked"),
+        eq(bookings.fromMakeupCredit, false),
+        gte(classSessions.startsAt, boundary)
+      )
+    )
+    .groupBy(bookings.membershipId);
+  const bookedAfter = new Map(later.map((r) => [r.membershipId as number, r.n]));
+
+  // A Drop-In belongs to the studio of its booked class.
+  const dropInLoc = new Map<number, number>();
+  const dropIns = paid.filter((m) => m.package.isDropIn).map((m) => m.id);
+  if (dropIns.length > 0) {
+    for (const b of await db.query.bookings.findMany({
+      where: and(inArray(bookings.membershipId, dropIns), eq(bookings.status, "booked")),
+      with: { session: { columns: { locationId: true } } },
+    })) {
+      if (b.membershipId !== null && !dropInLoc.has(b.membershipId)) dropInLoc.set(b.membershipId, b.session.locationId);
+    }
+  }
+
+  const byLocation = new Map<number, CarryOverRow[]>();
+  const add = (locationId: number, row: CarryOverRow) => {
+    const list = byLocation.get(locationId) ?? [];
+    list.push(row);
+    byLocation.set(locationId, list);
+  };
+  const DAY = 86400000;
+
+  for (const m of paid) {
+    const paidCents = m.billingType === "zelle" ? zelleById.get(m.id) ?? m.package.priceCents : m.package.priceCents;
+    let fraction: number;
+    let remaining: string;
+    if (m.startsAt >= boundary) {
+      fraction = 1;
+      remaining = `starts ${formatDay(m.startsAt)}`;
+    } else if (m.package.credits !== null) {
+      const left = (m.creditsRemaining ?? 0) + (bookedAfter.get(m.id) ?? 0);
+      if (left <= 0) continue;
+      fraction = Math.min(1, left / m.package.credits);
+      remaining = `${left} of ${m.package.credits} class${m.package.credits === 1 ? "" : "es"} left`;
+    } else {
+      const total = m.endsAt.getTime() - m.startsAt.getTime();
+      const after = m.endsAt.getTime() - boundary.getTime();
+      if (total <= 0 || after <= 0) continue;
+      fraction = Math.min(1, after / total);
+      remaining = `unlimited, ${Math.round(after / DAY)} days left`;
+    }
+    const valueCents = Math.round(paidCents * fraction);
+    if (valueCents <= 0) continue;
+
+    const base = {
+      membershipId: m.id,
+      customerId: m.userId,
+      customerName: m.user.name,
+      packageName: m.package.name,
+      remaining: boundary > now ? `${remaining} (as of today)` : remaining,
+    };
+    const dropInLocation = m.package.isDropIn ? dropInLoc.get(m.id) : undefined;
+    if (dropInLocation !== undefined) {
+      add(dropInLocation, { ...base, valueCents, splitAcross: 1 });
+      continue;
+    }
+    const locIds = [...new Set(m.user.locations.map((l) => l.locationId))].sort((a, b) => a - b);
+    if (locIds.length === 0) continue;
+    const shares = splitEvenly(valueCents, locIds.length);
+    locIds.forEach((loc, i) => add(loc, { ...base, valueCents: shares[i], splitAcross: locIds.length }));
+  }
+  for (const list of byLocation.values()) list.sort((a, b) => b.valueCents - a.valueCents);
+  return byLocation;
 }

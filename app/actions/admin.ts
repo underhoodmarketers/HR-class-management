@@ -2091,6 +2091,7 @@ export async function addLocationRevenue(formData: FormData) {
   const amountRaw = String(formData.get("amount") || "").trim();
   const amount = Number(amountRaw);
   const comment = String(formData.get("comment") || "").trim() || null;
+  const isCarryOver = formData.get("isCarryOver") === "on";
 
   const invalid =
     !locationId || !date || isNaN(Date.parse(date)) || !customerName || !amountRaw || isNaN(amount) || amount <= 0;
@@ -2106,6 +2107,7 @@ export async function addLocationRevenue(formData: FormData) {
       customerName,
       amountCents: Math.round(amount * 100),
       comment,
+      isCarryOver,
     })
     .returning();
 

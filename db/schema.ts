@@ -462,6 +462,10 @@ export const locationRevenueHistory = pgTable("location_revenue_history", {
   customerName: varchar("customer_name", { length: 200 }),
   amountCents: integer("amount_cents").notNull(),
   comment: text("comment"),
+  // Paid in an earlier year for classes taken in this one (e.g. a 2025
+  // package's leftover classes). Listed on Finances but not counted as this
+  // year's income.
+  isCarryOver: boolean("is_carry_over").notNull().default(false),
 });
 
 // ---------- Referrals ----------
