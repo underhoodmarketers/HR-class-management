@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   name: "Holistic Rhythm",
   tagline: "Bollywood dance fitness",
   logoDataUrl: null,
+  logoScale: 100,
   brandColor: "#C2185B",
   accentColor: "#FF7B00",
   contactEmail: "team@myholisticrhythm.com",

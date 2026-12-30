@@ -15,10 +15,13 @@ export default async function BrandMark({
   highlightClass?: string;
 }) {
   const s = await getSettings();
-  const h = size === "sm" ? "h-12" : size === "lg" ? "h-24" : "h-20";
+  // Default heights in px, scaled by the school's "Logo size" setting.
+  const base = size === "sm" ? 48 : size === "lg" ? 96 : 80;
+  const height = Math.round((base * (s.logoScale ?? 100)) / 100);
   if (s.logoDataUrl) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={`/brand/logo?v=${s.updatedAt.getTime()}`} alt={s.name} className={`${h} w-auto max-w-full object-contain ${size === "lg" ? "mx-auto block" : ""} ${className}`} />;
+    return <img src={`/brand/logo?v=${s.updatedAt.getTime()}`} alt={s.name} style={{ height }}
+        className={`w-auto max-w-full object-contain ${size === "lg" ? "mx-auto block" : ""} ${className}`} />;
   }
   const words = s.name.trim().split(/\s+/);
   const last = words.length > 1 ? words.pop() : null;

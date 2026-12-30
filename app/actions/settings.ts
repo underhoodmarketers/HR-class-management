@@ -63,8 +63,12 @@ export async function saveSettingsAction(_prev: SettingsResult, formData: FormDa
     logoDataUrl = `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`;
   }
 
+  const scaleRaw = Number(formData.get("logoScale"));
+  const logoScale = Number.isFinite(scaleRaw) ? Math.min(200, Math.max(50, Math.round(scaleRaw))) : 100;
+
   const values = {
     name,
+    logoScale,
     tagline: clean(formData.get("tagline"), 200),
     logoDataUrl,
     brandColor: brandColor.toUpperCase(),

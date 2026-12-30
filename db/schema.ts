@@ -23,6 +23,8 @@ export const studioSettings = pgTable("studio_settings", {
   tagline: varchar("tagline", { length: 200 }),
   // Uploaded logo stored as a data: URL (small images only, see saveSettings).
   logoDataUrl: text("logo_data_url"),
+  // Logo display size as a percentage of the default (50–200).
+  logoScale: integer("logo_scale").notNull().default(100),
   brandColor: varchar("brand_color", { length: 7 }).notNull().default("#C2185B"),
   accentColor: varchar("accent_color", { length: 7 }).notNull().default("#FF7B00"),
   contactEmail: varchar("contact_email", { length: 255 }),

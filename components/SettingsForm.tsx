@@ -105,6 +105,7 @@ export default function SettingsForm({ settings, hasLogo, logoVersion }: { setti
   const [brand, setBrand] = useState(settings.brandColor);
   const [accent, setAccent] = useState(settings.accentColor);
   const [logoNote, setLogoNote] = useState<string | null>(null);
+  const [logoScale, setLogoScale] = useState(settings.logoScale ?? 100);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
 
   async function onLogoChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -172,6 +173,42 @@ export default function SettingsForm({ settings, hasLogo, logoVersion }: { setti
           ) : null}
           {logoNote ? <p className="mt-1 text-xs text-ink/60">{logoNote}</p> : null}
           <p className="mt-1 text-xs text-ink/40">PNG, JPG, WebP or SVG. Empty borders and plain backgrounds are removed automatically, and big images are resized.</p>
+          {hasLogo || logoPreview ? (
+            <div className="mt-4 rounded-xl border border-ink/10 p-4">
+              <div className="flex items-center justify-between">
+                <label className="label mb-0" htmlFor="logoScale">Logo size</label>
+                <span className="text-xs text-ink/50">{logoScale}%</span>
+              </div>
+              <input
+                id="logoScale"
+                name="logoScale"
+                type="range"
+                min={50}
+                max={200}
+                step={5}
+                value={logoScale}
+                onChange={(e) => setLogoScale(Number(e.target.value))}
+                className="mt-2 w-full accent-magenta"
+              />
+              <div className="mt-1 flex justify-between text-[11px] text-ink/40">
+                <button type="button" onClick={() => setLogoScale(75)}>Smaller</button>
+                <button type="button" onClick={() => setLogoScale(100)}>Default</button>
+                <button type="button" onClick={() => setLogoScale(150)}>Larger</button>
+              </div>
+              <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-ink/40">Preview: side menu</p>
+              <div className="mt-1 w-[200px] overflow-hidden rounded-lg border border-ink/5 bg-white p-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={logoPreview ?? `/brand/logo?v=${logoVersion}`}
+                  alt="Logo at the chosen size"
+                  style={{ height: Math.round((80 * logoScale) / 100) }}
+                  className="w-auto max-w-full object-contain"
+                />
+              </div>
+            </div>
+          ) : (
+            <input type="hidden" name="logoScale" value={logoScale} />
+          )}
         </div>
       </section>
 
