@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { locations, users } from "@/db/schema";
 import { createInstructor, deleteInstructor, setInstructorPayRate } from "@/app/actions/admin";
 import { getSettings } from "@/lib/settings";
-import { formatMoney, CURRENCY } from "@/lib/utils";
+import { formatMoney, currencyCode } from "@/lib/utils";
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
 import { CONTACT_ERROR_MESSAGES, PHONE_INPUT_PATTERN, PHONE_INPUT_TITLE } from "@/lib/contact";
 
@@ -119,7 +119,7 @@ export default async function InstructorsPage({
               </div>
               <div>
                 <label className="label">
-                  Pay per class ({CURRENCY}) <span className="font-400 normal-case text-ink/40">(optional)</span>
+                  Pay per class ({currencyCode()}) <span className="font-400 normal-case text-ink/40">(optional)</span>
                 </label>
                 <input name="payRate" type="number" min={0} step="0.01" placeholder={(defaultRateCents / 100).toFixed(2)} className="input" />
                 <p className="mt-1 text-xs text-ink/40">

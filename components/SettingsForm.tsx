@@ -106,19 +106,31 @@ export default function SettingsForm({
   logoVersion,
   timeZone,
   currency,
+  locale,
+  timeZones,
+  currencies,
+  locales,
+  upcomingClasses,
 }: {
   settings: Omit<StudioSettings, "logoDataUrl" | "updatedAt">;
   hasLogo: boolean;
   logoVersion: number;
-  /** Fixed when the school's copy is set up (see lib/utils.ts). */
+  /** The school's current choices (or the copy's defaults). */
   timeZone: string;
   currency: string;
+  locale: string;
+  timeZones: string[];
+  currencies: { code: string; name: string }[];
+  locales: { tag: string; example: string }[];
+  upcomingClasses: number;
 }) {
   const [state, action] = useFormState(saveSettingsAction, null as SettingsResult);
   const [brand, setBrand] = useState(settings.brandColor);
   const [accent, setAccent] = useState(settings.accentColor);
   const [logoNote, setLogoNote] = useState<string | null>(null);
   const [logoScale, setLogoScale] = useState(settings.logoScale ?? 100);
+  const [tz, setTz] = useState(timeZone);
+  const [cur, setCur] = useState(currency);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
 
   async function onLogoChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -301,24 +313,63 @@ export default function SettingsForm({
           </label>
           <p className="mt-1 text-xs text-ink/40">With both off, the partner registration page is hidden.</p>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           <div>
-            <p className="label">Time zone</p>
-            <p className="text-sm">{timeZone.replace(/_/g, " ")}</p>
+            <label className="label" htmlFor="timezone">Time zone</label>
+            <select id="timezone" name="timezone" value={tz} onChange={(e) => setTz(e.target.value)} className="input">
+              {timeZones.map((z) => (
+                <option key={z} value={z}>{z.replace(/_/g, " ")}</option>
+              ))}
+            </select>
           </div>
           <div>
-            <p className="label">Currency</p>
-            <p className="text-sm">{currency}</p>
+            <label className="label" htmlFor="currency">Currency</label>
+            <select id="currency" name="currency" value={cur} onChange={(e) => setCur(e.target.value)} className="input">
+              {currencies.map((c) => (
+                <option key={c.code} value={c.code}>{c.code} — {c.name}</option>
+              ))}
+            </select>
           </div>
-          <p className="text-xs text-ink/40 sm:col-span-2">
-            Set when your school&apos;s app was created. Changing them later would shift every class time and price, so
-            ask your provider if they&apos;re wrong.
-          </p>
+          <div>
+            <label className="label" htmlFor="locale">Date &amp; number format</label>
+            <select id="locale" name="locale" defaultValue={locale} className="input">
+              {locales.map((l) => (
+                <option key={l.tag} value={l.tag}>{l.example}</option>
+              ))}
+            </select>
+          </div>
         </div>
+        {tz !== timeZone ? (
+          <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+            <label className="flex items-start gap-2">
+              <input type="checkbox" name="keepLocalTimes" defaultChecked className="mt-0.5" />
+              <span>
+                Keep my {upcomingClasses} upcoming class{upcomingClasses === 1 ? "" : "es"} at the same local time (a 6 PM
+                class stays at 6 PM in {tz.replace(/_/g, " ")}).
+                <span className="block text-amber-800/80">
+                  Untick only if the old time zone was wrong and the classes already happen at the right moment.
+                </span>
+              </span>
+            </label>
+          </div>
+        ) : null}
+        {cur !== currency ? (
+          <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+            Prices aren&apos;t converted: a package at {currency} 59 becomes {cur} 59. Check your package prices after saving.
+            {settings.cardPaymentsEnabled ? " Your Stripe account must also accept this currency." : ""}
+          </p>
+        ) : null}
       </section>
 
       {state && !state.ok ? <p className="rounded-lg bg-magenta/10 px-3 py-2 text-sm text-magenta-deep">{state.error}</p> : null}
-      {state?.ok ? <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved. Every page now uses these settings.</p> : null}
+      {state?.ok ? (
+        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          Saved. Every page now uses these settings.
+          {state.movedClasses !== undefined
+            ? ` ${state.movedClasses} upcoming class${state.movedClasses === 1 ? "" : "es"} kept at the same local time.`
+            : ""}
+        </p>
+      ) : null}
 
       <SubmitButton pendingText="Saving…">Save settings</SubmitButton>
     </form>

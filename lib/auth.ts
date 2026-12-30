@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { cookies, headers } from "next/headers";
 import bcrypt from "bcryptjs";
 import { signToken, verifyToken, SESSION_COOKIE, type SessionPayload } from "./jwt";
+import { loadStudioLocale } from "./settings";
 
 export type { SessionPayload };
 
@@ -55,6 +56,7 @@ export async function destroySession() {
 }
 
 export async function getSession(): Promise<SessionPayload | null> {
+  await loadStudioLocale();
   const token = cookies().get(SESSION_COOKIE)?.value;
   if (!token) return null;
   return verifyToken(token);

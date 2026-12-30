@@ -17,13 +17,17 @@ const MANUAL: { kind: string; label: string; hint: string }[] = [
 export default function SetupForm({
   token,
   stripeReady,
-  timeZone,
-  currency,
+  defaults,
+  options,
 }: {
   token: string;
   stripeReady: boolean;
-  timeZone: string;
-  currency: string;
+  defaults: { timeZone: string; currency: string; locale: string };
+  options: {
+    timeZones: string[];
+    currencies: { code: string; name: string }[];
+    locales: { tag: string; example: string }[];
+  };
 }) {
   const [state, action] = useFormState(runSetupAction, null as SetupResult);
   const [brand, setBrand] = useState("#C2185B");
@@ -51,6 +55,32 @@ export default function SetupForm({
         >
           Book a class
         </span>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <label className="label" htmlFor="timezone">Time zone</label>
+            <select id="timezone" name="timezone" defaultValue={defaults.timeZone} className="input">
+              {options.timeZones.map((z) => (
+                <option key={z} value={z}>{z.replace(/_/g, " ")}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="currency">Currency</label>
+            <select id="currency" name="currency" defaultValue={defaults.currency} className="input">
+              {options.currencies.map((c) => (
+                <option key={c.code} value={c.code}>{c.code} — {c.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="locale">Date &amp; number format</label>
+            <select id="locale" name="locale" defaultValue={defaults.locale} className="input">
+              {options.locales.map((l) => (
+                <option key={l.tag} value={l.tag}>{l.example}</option>
+              ))}
+            </select>
+          </div>
+        </div>
         <p className="text-xs text-ink/40">You can upload your logo in Settings once you&apos;re in.</p>
       </Section>
 
@@ -104,9 +134,6 @@ export default function SetupForm({
         <p className="text-sm text-ink/60">
           We&apos;ll add a starter liability waiver with your school&apos;s name. Review and edit it under Waiver before
           customers sign up. It isn&apos;t legal advice.
-        </p>
-        <p className="text-xs text-ink/40">
-          Time zone: {timeZone.replace(/_/g, " ")} · Currency: {currency}. These were set when your app was created.
         </p>
       </Section>
 

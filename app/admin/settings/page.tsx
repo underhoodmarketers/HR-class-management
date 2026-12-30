@@ -1,11 +1,22 @@
 import { getSettings } from "@/lib/settings";
 import SettingsForm from "@/components/SettingsForm";
-import { STUDIO_TZ, CURRENCY } from "@/lib/utils";
+import { gte, count } from "drizzle-orm";
+import { db } from "@/db";
+import { classSessions } from "@/db/schema";
+import { studioLocale } from "@/lib/utils";
+import { localeOptions } from "@/lib/localeOptions";
+
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   const { logoDataUrl, updatedAt, ...settings } = await getSettings();
+  const loc = studioLocale();
+  const [{ upcoming }] = await db
+    .select({ upcoming: count() })
+    .from(classSessions)
+    .where(gte(classSessions.startsAt, new Date()));
+  const { timeZones, currencies, locales } = localeOptions(loc);
   return (
     <div className="max-w-2xl space-y-8">
       <div>
@@ -16,8 +27,13 @@ export default async function SettingsPage() {
         settings={settings}
         hasLogo={Boolean(logoDataUrl)}
         logoVersion={updatedAt.getTime()}
-        timeZone={STUDIO_TZ}
-        currency={CURRENCY}
+        timeZone={loc.timeZone}
+        currency={loc.currency}
+        locale={loc.locale}
+        timeZones={timeZones}
+        currencies={currencies}
+        locales={locales}
+        upcomingClasses={upcoming}
       />
     </div>
   );

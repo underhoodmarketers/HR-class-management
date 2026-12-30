@@ -33,6 +33,11 @@ export const studioSettings = pgTable("studio_settings", {
   // Display name on outgoing emails, and where customer replies go.
   emailFromName: varchar("email_from_name", { length: 160 }),
   replyToEmail: varchar("reply_to_email", { length: 255 }),
+  // Time zone (IANA), currency (ISO 4217) and number/date format (BCP 47).
+  // Null = the copy's NEXT_PUBLIC_* environment default (see lib/utils.ts).
+  timezone: varchar("timezone", { length: 64 }),
+  currency: varchar("currency", { length: 3 }),
+  locale: varchar("locale", { length: 20 }),
   // Instructor pay per class held, in cents (used by the pay reports).
   instructorRateCents: integer("instructor_rate_cents").notNull().default(2500),
   // Partner platforms whose members can register and be checked in.

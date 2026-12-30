@@ -21,7 +21,7 @@ import {
   resolveStartDate,
   type AttendanceSlot,
 } from "@/lib/queries";
-import { CURRENCY } from "@/lib/utils";
+import { currencyCode } from "@/lib/utils";
 
 const MIN_CANCEL_NOTICE_SECONDS = 28 * 24 * 60 * 60; // 4 weeks
 const MAX_DROP_IN_QUANTITY = 6;
@@ -334,7 +334,7 @@ export async function createEmbeddedCheckout(
             {
               quantity: 1,
               price_data: {
-                currency: CURRENCY.toLowerCase(),
+                currency: currencyCode().toLowerCase(),
                 unit_amount: pkg.recurringPriceCents!,
                 recurring: { interval: "week", interval_count: pkg.billingWeeks! },
                 product_data: {
@@ -348,7 +348,7 @@ export async function createEmbeddedCheckout(
                   {
                     quantity: 1,
                     price_data: {
-                      currency: CURRENCY.toLowerCase(),
+                      currency: currencyCode().toLowerCase(),
                       unit_amount: stripeFeeCents(pkg.recurringPriceCents!),
                       recurring: { interval: "week" as const, interval_count: pkg.billingWeeks! },
                       product_data: { name: "Card processing fee" },
@@ -371,7 +371,7 @@ export async function createEmbeddedCheckout(
             {
               quantity,
               price_data: {
-                currency: CURRENCY.toLowerCase(),
+                currency: currencyCode().toLowerCase(),
                 unit_amount: pkg.priceCents,
                 product_data: {
                   name: pkg.name,
@@ -384,7 +384,7 @@ export async function createEmbeddedCheckout(
                   {
                     quantity: 1,
                     price_data: {
-                      currency: CURRENCY.toLowerCase(),
+                      currency: currencyCode().toLowerCase(),
                       unit_amount: stripeFeeCents(pkg.priceCents * quantity),
                       product_data: { name: "Card processing fee" },
                     },

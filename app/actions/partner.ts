@@ -10,6 +10,7 @@ import { CONTACT_ERROR_MESSAGES, formatPhone, isValidEmail, isValidName, isValid
 import { PARTNER_PLATFORMS, isPartnerPlatform } from "@/lib/partners";
 import { logAudit } from "@/lib/logging";
 import { isEnabledPartner } from "@/lib/partnerSettings";
+import { loadStudioLocale } from "@/lib/settings";
 
 const SIGNUP_RATE_LIMIT = 3;
 const SIGNUP_RATE_WINDOW_MS = 15 * 60 * 1000;
@@ -55,6 +56,7 @@ export async function registerPartnerAction(
   _prev: PartnerRegistrationResult,
   formData: FormData
 ): Promise<PartnerRegistrationResult> {
+  await loadStudioLocale();
   // Same bot protection as the regular signup form.
   if (String(formData.get("website") || "").trim() !== "") {
     return { ok: false, error: "Something went wrong. Please try again." };

@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { isSetupComplete, setupTokenOk } from "@/lib/setup";
 import { stripeConfigured } from "@/lib/stripe";
-import { STUDIO_TZ, CURRENCY } from "@/lib/utils";
+import { ENV_STUDIO_LOCALE } from "@/lib/utils";
+import { localeOptions } from "@/lib/localeOptions";
 import SetupForm from "@/components/SetupForm";
 
 export const dynamic = "force-dynamic";
@@ -28,8 +29,8 @@ export default async function SetupPage({ searchParams }: { searchParams: { toke
               <SetupForm
                 token={searchParams.token!}
                 stripeReady={stripeConfigured()}
-                timeZone={STUDIO_TZ}
-                currency={CURRENCY}
+                defaults={ENV_STUDIO_LOCALE}
+                options={localeOptions(ENV_STUDIO_LOCALE)}
               />
             </div>
           </>

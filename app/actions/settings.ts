@@ -1,14 +1,35 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { studioSettings } from "@/db/schema";
 import { requireAdmin } from "@/lib/guards";
 import { logAudit } from "@/lib/logging";
 import { hexToRgb } from "@/lib/theme";
+import { localeOf } from "@/lib/settings";
+import { setServerStudioLocale } from "@/lib/utils";
 
-export type SettingsResult = { ok: true } | { ok: false; error: string } | null;
+function validTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/.test(tz);
+  } catch {
+    return false;
+  }
+}
+function validCurrency(code: string): boolean {
+  return /^[A-Z]{3}$/.test(code) && Intl.supportedValuesOf("currency").includes(code);
+}
+function validLocale(tag: string): boolean {
+  try {
+    return Intl.getCanonicalLocales(tag).length === 1 && tag.length <= 20;
+  } catch {
+    return false;
+  }
+}
+
+export type SettingsResult = { ok: true; movedClasses?: number } | { ok: false; error: string } | null;
 
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 const LOGO_MAX_BYTES = 300 * 1024;
@@ -49,6 +70,16 @@ export async function saveSettingsAction(_prev: SettingsResult, formData: FormDa
 
   const current = await db.query.studioSettings.findFirst();
 
+  const timezone = String(formData.get("timezone") ?? "").trim();
+  const currency = String(formData.get("currency") ?? "").trim().toUpperCase();
+  const locale = String(formData.get("locale") ?? "").trim();
+  if (!validTimeZone(timezone)) return { ok: false, error: "Pick a time zone from the list." };
+  if (!validCurrency(currency)) return { ok: false, error: "Pick a currency from the list." };
+  if (!validLocale(locale)) return { ok: false, error: "Pick a date and number format from the list." };
+  const before = localeOf(current ?? { timezone: null, currency: null, locale: null });
+  const tzChanged = timezone !== before.timeZone;
+  const keepLocalTimes = formData.get("keepLocalTimes") === "on";
+
   // Logo: keep the current one unless a new file is uploaded or removal is ticked.
   let logoDataUrl = current?.logoDataUrl ?? null;
   const file = formData.get("logo");
@@ -73,6 +104,9 @@ export async function saveSettingsAction(_prev: SettingsResult, formData: FormDa
 
   const values = {
     name,
+    timezone,
+    currency,
+    locale,
     logoScale,
     instructorRateCents: Math.round(rate * 100),
     classpassEnabled: formData.get("classpassEnabled") === "on",
@@ -89,20 +123,45 @@ export async function saveSettingsAction(_prev: SettingsResult, formData: FormDa
     updatedAt: new Date(),
   };
 
-  if (current) {
-    await db.update(studioSettings).set(values).where(eq(studioSettings.id, current.id));
-  } else {
-    await db.insert(studioSettings).values(values);
-  }
+  // Class times are stored as exact moments. Changing the time zone alone
+  // would show every class at a different local time, so by default
+  // upcoming classes are moved to keep their local time (6 PM stays 6 PM).
+  let movedClasses = 0;
+  await db.transaction(async (tx) => {
+    if (current) {
+      await tx.update(studioSettings).set(values).where(eq(studioSettings.id, current.id));
+    } else {
+      await tx.insert(studioSettings).values(values);
+    }
+    if (tzChanged && keepLocalTimes) {
+      // "AT TIME ZONE old" gives the class's local wall-clock time; "AT TIME
+      // ZONE new" reads that same wall-clock time in the new zone. One
+      // statement, correct across daylight-saving changes.
+      const moved = await tx.execute(sql`
+        UPDATE class_sessions
+        SET starts_at = (starts_at AT TIME ZONE ${before.timeZone}) AT TIME ZONE ${timezone},
+            ends_at = (ends_at AT TIME ZONE ${before.timeZone}) AT TIME ZONE ${timezone}
+        WHERE starts_at >= now()
+        RETURNING id
+      `);
+      movedClasses = moved.length;
+    }
+  });
+  setServerStudioLocale(localeOf(values));
 
   await logAudit({
     actorId: admin.userId,
     actorName: admin.name,
     action: "update_settings",
     targetType: "studio_settings",
-    details: { ...values, logoDataUrl: logoDataUrl ? `(${logoDataUrl.length} chars)` : null },
+    details: {
+      ...values,
+      logoDataUrl: logoDataUrl ? `(${logoDataUrl.length} chars)` : null,
+      ...(tzChanged ? { timezoneFrom: before.timeZone, keepLocalTimes, movedClasses } : {}),
+      ...(currency !== before.currency ? { currencyFrom: before.currency } : {}),
+    },
   });
   // Name, colours and logo appear on every page.
   revalidatePath("/", "layout");
-  return { ok: true };
+  return { ok: true, movedClasses: tzChanged && keepLocalTimes ? movedClasses : undefined };
 }

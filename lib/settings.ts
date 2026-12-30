@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { db } from "@/db";
 import type { StudioSettings } from "@/db/schema";
+import { ENV_STUDIO_LOCALE, setServerStudioLocale, type StudioLocale } from "./utils";
 
 /**
  * Neutral values used only before a school's settings row exists (a fresh
@@ -20,6 +21,9 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   websiteUrl: null,
   emailFromName: null,
   replyToEmail: null,
+  timezone: null,
+  currency: null,
+  locale: null,
   instructorRateCents: 2500,
   classpassEnabled: false,
   gympassEnabled: false,
@@ -34,9 +38,27 @@ export const DEFAULT_SETTINGS: StudioSettings = {
  * so the app never breaks over branding.
  */
 export const getSettings = cache(async (): Promise<StudioSettings> => {
+  let s: StudioSettings;
   try {
-    return (await db.query.studioSettings.findFirst()) ?? DEFAULT_SETTINGS;
+    s = (await db.query.studioSettings.findFirst()) ?? DEFAULT_SETTINGS;
   } catch {
-    return DEFAULT_SETTINGS;
+    s = DEFAULT_SETTINGS;
   }
+  // Dates, times and prices on the server follow the school's choices.
+  setServerStudioLocale(localeOf(s));
+  return s;
 });
+
+/** The school's time zone, currency and format, falling back to the env defaults. */
+export function localeOf(s: Pick<StudioSettings, "timezone" | "currency" | "locale">): StudioLocale {
+  return {
+    timeZone: s.timezone || ENV_STUDIO_LOCALE.timeZone,
+    currency: (s.currency || ENV_STUDIO_LOCALE.currency).toUpperCase(),
+    locale: s.locale || ENV_STUDIO_LOCALE.locale,
+  };
+}
+
+/** Loads the settings so dates and prices use the school's locale (for crons, webhooks, actions). */
+export async function loadStudioLocale(): Promise<StudioLocale> {
+  return localeOf(await getSettings());
+}

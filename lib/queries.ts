@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, gt, gte, lt, lte, desc, asc, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, packages, users, zellePayments, classSessions } from "@/db/schema";
-import { addStudioDays, studioWeekday, studioDateKey, fromStudioTime, STUDIO_TZ } from "./utils";
+import { addStudioDays, studioWeekday, studioDateKey, fromStudioTime, studioTz } from "./utils";
 
 /**
  * The membership to book against: the currently-started one if there is
@@ -410,7 +410,7 @@ export async function reopenDropIns(membershipIds: number[]): Promise<void> {
     SET status = 'active',
         ends_at = COALESCE(
           (
-            SELECT ((pc.class_window_end + time '23:59') AT TIME ZONE ${STUDIO_TZ})
+            SELECT ((pc.class_window_end + time '23:59') AT TIME ZONE ${studioTz()})
             FROM promo_code_redemptions r
             JOIN promo_codes pc ON pc.id = r.promo_code_id
             WHERE r.membership_id = m.id AND pc.class_window_end IS NOT NULL

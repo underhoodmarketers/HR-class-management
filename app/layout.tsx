@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Poppins, Fraunces } from "next/font/google";
 import "./globals.css";
-import { getSettings } from "@/lib/settings";
+import { getSettings, localeOf } from "@/lib/settings";
 import { paletteVars } from "@/lib/theme";
 
 const poppins = Poppins({
@@ -37,6 +37,14 @@ export default async function RootLayout({
       className={`${poppins.variable} ${fraunces.variable}`}
       style={paletteVars(s.brandColor, s.accentColor) as React.CSSProperties}
     >
+      <head>
+        {/* The school's time zone / currency / format for browser-side dates and prices (lib/utils.ts). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.__STUDIO_LOCALE__=${JSON.stringify(localeOf(s)).replace(/</g, "\\u003c")};`,
+          }}
+        />
+      </head>
       <body className="font-sans">{children}</body>
     </html>
   );

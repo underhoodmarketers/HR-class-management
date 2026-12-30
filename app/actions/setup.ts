@@ -52,6 +52,15 @@ export async function runSetupAction(_prev: SetupResult, formData: FormData): Pr
   if (password.length < 10) return { error: "Choose an admin password of at least 10 characters." };
   if (password !== String(formData.get("password2") ?? "")) return { error: "The two passwords don't match." };
   if (studioName.length < 2) return { error: "Enter the name of your first studio or location." };
+  const timezone = text(formData, "timezone", 64);
+  const currency = text(formData, "currency", 3).toUpperCase();
+  const locale = text(formData, "locale", 20);
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+    if (!Intl.supportedValuesOf("currency").includes(currency) || Intl.getCanonicalLocales(locale).length !== 1) throw 0;
+  } catch {
+    return { error: "Pick a time zone, currency and format from the lists." };
+  }
 
   const cardPaymentsEnabled = formData.get("cardPaymentsEnabled") === "on" && stripeConfigured();
   const methods = MANUAL_KINDS.filter((k) => formData.get(`method_${k}`) === "on").map((kind, i) => {
@@ -81,6 +90,9 @@ export async function runSetupAction(_prev: SetupResult, formData: FormData): Pr
       await tx.delete(studioSettings);
       await tx.insert(studioSettings).values({
         name: schoolName,
+        timezone,
+        currency,
+        locale,
         brandColor: brandColor.toUpperCase(),
         accentColor: accentColor.toUpperCase(),
         contactEmail: contactEmail || null,

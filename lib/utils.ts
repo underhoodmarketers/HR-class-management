@@ -3,20 +3,55 @@ export function cn(...parts: Array<string | false | null | undefined>) {
 }
 
 /**
- * Set once per school's copy of the app (Vercel environment variables), not
- * in admin Settings: every stored class time and price is read through
- * these, so changing them later would silently shift them all.
+ * The school's time zone, currency and number format. Chosen in Admin →
+ * Settings (studio_settings.timezone / currency / locale); these
+ * environment variables are only the fallback before a school picks:
  *   NEXT_PUBLIC_STUDIO_TZ   IANA time zone, e.g. "America/New_York"
  *   NEXT_PUBLIC_CURRENCY    ISO code, e.g. "USD", "CAD", "GBP"
  *   NEXT_PUBLIC_LOCALE      number/date format, e.g. "en-US", "en-GB"
+ *
+ * On the server, lib/settings.ts calls setServerStudioLocale() whenever it
+ * loads the settings (every page, guard, cron and webhook does). In the
+ * browser, app/layout.tsx writes the same values to window.__STUDIO_LOCALE__
+ * before the app hydrates. One school per deployment, so a module-level
+ * value is shared safely by every request.
  */
-export const CURRENCY = (process.env.NEXT_PUBLIC_CURRENCY || "USD").toUpperCase();
-export const LOCALE = process.env.NEXT_PUBLIC_LOCALE || "en-US";
+export type StudioLocale = { timeZone: string; currency: string; locale: string };
+
+export const ENV_STUDIO_LOCALE: StudioLocale = {
+  timeZone: process.env.NEXT_PUBLIC_STUDIO_TZ || "America/Chicago",
+  currency: (process.env.NEXT_PUBLIC_CURRENCY || "USD").toUpperCase(),
+  locale: process.env.NEXT_PUBLIC_LOCALE || "en-US",
+};
+
+declare global {
+  interface Window {
+    __STUDIO_LOCALE__?: StudioLocale;
+  }
+}
+
+let serverStudioLocale: StudioLocale = ENV_STUDIO_LOCALE;
+
+/** Server only: called by lib/settings.ts with the school's saved choices. */
+export function setServerStudioLocale(l: StudioLocale) {
+  serverStudioLocale = l;
+}
+
+export function studioLocale(): StudioLocale {
+  if (typeof window !== "undefined" && window.__STUDIO_LOCALE__) return window.__STUDIO_LOCALE__;
+  return serverStudioLocale;
+}
+/** The school's IANA time zone, e.g. "America/Chicago". */
+export const studioTz = () => studioLocale().timeZone;
+/** The school's currency code, e.g. "USD". */
+export const currencyCode = () => studioLocale().currency;
+/** The school's number/date format, e.g. "en-US". */
+export const localeCode = () => studioLocale().locale;
 
 export function formatMoney(cents: number) {
-  return (cents / 100).toLocaleString(LOCALE, {
+  return (cents / 100).toLocaleString(localeCode(), {
     style: "currency",
-    currency: CURRENCY,
+    currency: currencyCode(),
     minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
   });
 }
@@ -35,18 +70,16 @@ export function stripeFeeCents(baseCents: number): number {
   return grossedUp - baseCents;
 }
 
-/**
- * The school's time zone (see CURRENCY above for how it's set). Servers run
- * in UTC, so every date shown to a human — and every wall-clock time typed
- * in by one — must be interpreted in the studio's timezone, never the
- * server's.
+/*
+ * Servers run in UTC, so every date shown to a human — and every wall-clock
+ * time typed in by one — must be interpreted in the studio's timezone
+ * (studioTz() above), never the server's.
  */
-export const STUDIO_TZ = process.env.NEXT_PUBLIC_STUDIO_TZ || "America/Chicago";
 
-/** Wall-clock parts of an instant, as seen in the studio's timezone. */
-function studioParts(d: Date) {
+/** Wall-clock parts of an instant, as seen in a time zone (default: the studio's). */
+export function zonedParts(d: Date, timeZone: string = studioTz()) {
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: STUDIO_TZ,
+    timeZone,
     hour12: false,
     year: "numeric",
     month: "2-digit",
@@ -68,9 +101,11 @@ function studioParts(d: Date) {
   };
 }
 
-/** Offset (ms) between the studio timezone and UTC at a given instant. */
-function studioOffsetMs(d: Date) {
-  const p = studioParts(d);
+const studioParts = (d: Date) => zonedParts(d);
+
+/** Offset (ms) between a time zone and UTC at a given instant. */
+function zoneOffsetMs(d: Date, timeZone: string) {
+  const p = zonedParts(d, timeZone);
   return (
     Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) -
     d.getTime()
@@ -82,10 +117,15 @@ function studioOffsetMs(d: Date) {
  * treating it as studio wall-clock time. Two passes settle DST boundaries.
  */
 export function fromStudioTime(localValue: string): Date {
+  return fromZonedTime(localValue, studioTz());
+}
+
+/** "2026-08-10T19:30" as wall-clock time in a given time zone → UTC instant. */
+export function fromZonedTime(localValue: string, timeZone: string): Date {
   const naive = Date.parse(`${localValue}:00Z`);
   if (Number.isNaN(naive)) return new Date(NaN);
-  let ts = naive - studioOffsetMs(new Date(naive));
-  ts = naive - studioOffsetMs(new Date(ts));
+  let ts = naive - zoneOffsetMs(new Date(naive), timeZone);
+  ts = naive - zoneOffsetMs(new Date(ts), timeZone);
   return new Date(ts);
 }
 
@@ -186,8 +226,8 @@ export function displayMembershipStatus(
 }
 
 export function formatDay(d: Date) {
-  return d.toLocaleDateString("en-US", {
-    timeZone: STUDIO_TZ,
+  return d.toLocaleDateString(localeCode(), {
+    timeZone: studioTz(),
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -195,8 +235,8 @@ export function formatDay(d: Date) {
 }
 
 export function formatTime(d: Date) {
-  return d.toLocaleTimeString("en-US", {
-    timeZone: STUDIO_TZ,
+  return d.toLocaleTimeString(localeCode(), {
+    timeZone: studioTz(),
     hour: "numeric",
     minute: "2-digit",
   });

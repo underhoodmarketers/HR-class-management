@@ -12,6 +12,7 @@ import { promoClassWindowBounds } from "@/lib/promoCodes";
 import { bookDropInClass } from "@/lib/dropInClasses";
 import { createPendingReferral } from "@/lib/referrals";
 import { logError } from "@/lib/logging";
+import { loadStudioLocale } from "@/lib/settings";
 
 function parseSlots(raw: string | undefined): AttendanceSlot[] {
   if (!raw) return [];
@@ -88,6 +89,7 @@ async function inviteDropInFriends(
 }
 
 export async function POST(req: NextRequest) {
+  await loadStudioLocale(); // dates and prices in the school's time zone and currency
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!secret) {
     return NextResponse.json({ error: "Webhook secret not configured" }, { status: 500 });

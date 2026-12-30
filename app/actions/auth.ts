@@ -29,6 +29,7 @@ import { sendPasswordResetEmail } from "@/lib/email";
 import { logError } from "@/lib/logging";
 import { CONTACT_ERROR_MESSAGES, formatPhone, isValidEmail, isValidName, isValidPhone } from "@/lib/contact";
 import { bookDropInClass } from "@/lib/dropInClasses";
+import { loadStudioLocale } from "@/lib/settings";
 
 const signupSchema = z.object({
   name: z.string().min(2, "Enter your full name.").refine(isValidName, CONTACT_ERROR_MESSAGES.invalid_name),
@@ -68,6 +69,7 @@ const SIGNUP_RATE_LIMIT = 3;
 const SIGNUP_RATE_WINDOW_MS = 15 * 60 * 1000;
 
 export async function signupAction(_prev: unknown, formData: FormData) {
+  await loadStudioLocale(); // dates and prices in the school's time zone and currency
   // Honeypot — real users never see or fill this field (see SignupForm),
   // so a non-empty value means a bot filled out every input on the page.
   // Reject with a generic message so it doesn't reveal what tripped it.
@@ -182,6 +184,7 @@ const acceptInviteSchema = z.object({
  * but sourced from a drop_in_invites row instead of an open signup form.
  */
 export async function acceptDropInInviteAction(_prev: unknown, formData: FormData) {
+  await loadStudioLocale(); // dates and prices in the school's time zone and currency
   const locationIds = formData
     .getAll("locationIds")
     .map((v) => Number(v))

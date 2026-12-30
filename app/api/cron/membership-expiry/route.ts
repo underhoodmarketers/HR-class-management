@@ -8,6 +8,7 @@ import { sendMembershipReminderEmail, sendMembershipExpiredEmail } from "@/lib/e
 import { fromStudioTime, addStudioDays, studioDateKey, formatDay } from "@/lib/utils";
 import { logError } from "@/lib/logging";
 import { processReferralRewards } from "@/lib/referrals";
+import { loadStudioLocale } from "@/lib/settings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,6 +48,7 @@ function dayRange(dateKey: string) {
 }
 
 export async function GET(req: NextRequest) {
+  await loadStudioLocale(); // dates and prices in the school's time zone and currency
   const authHeader = req.headers.get("authorization");
   if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

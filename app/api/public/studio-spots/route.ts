@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getStudioSpots } from "@/lib/studioSpots";
 import { logError } from "@/lib/logging";
+import { loadStudioLocale } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export function OPTIONS(req: NextRequest) {
  * database on every view, while still updating within ~1 minute of a sign-up.
  */
 export async function GET(req: NextRequest) {
+  await loadStudioLocale(); // dates and prices in the school's time zone and currency
   const headers = {
     ...corsHeaders(req.headers.get("origin")),
     "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",

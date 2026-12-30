@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { getDropInClasses } from "@/app/actions/checkout";
-import { STUDIO_TZ, LOCALE } from "@/lib/utils";
+import { studioTz, localeCode } from "@/lib/utils";
 
 type ClassOption = Awaited<ReturnType<typeof getDropInClasses>>[number];
 
 const dayLabel = (iso: string) =>
-  new Date(iso).toLocaleDateString(LOCALE, { timeZone: STUDIO_TZ, weekday: "short", month: "short", day: "numeric" });
+  new Date(iso).toLocaleDateString(localeCode(), { timeZone: studioTz(), weekday: "short", month: "short", day: "numeric" });
 const timeLabel = (iso: string) =>
-  new Date(iso).toLocaleTimeString(LOCALE, { timeZone: STUDIO_TZ, hour: "numeric", minute: "2-digit" });
+  new Date(iso).toLocaleTimeString(localeCode(), { timeZone: studioTz(), hour: "numeric", minute: "2-digit" });
 
 /**
  * The required "which class?" pick for a Drop-In: a Drop-In is bought for

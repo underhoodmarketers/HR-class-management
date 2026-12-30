@@ -2,7 +2,7 @@ import { isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { locations } from "@/db/schema";
 import { createPackage, togglePackage, togglePackageDropIn } from "@/app/actions/admin";
-import { formatMoney, CURRENCY } from "@/lib/utils";
+import { formatMoney, currencyCode } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +44,7 @@ export default async function PackagesPage({ searchParams }: { searchParams: { e
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="label">Price ({CURRENCY})</label>
+                <label className="label">Price ({currencyCode()})</label>
                 <input type="number" name="price" step="0.01" min="0" className="input" placeholder="99" required />
               </div>
               <div>

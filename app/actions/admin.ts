@@ -57,7 +57,7 @@ import { stripe, stripeConfigured } from "@/lib/stripe";
 import { sendPackagePurchaseEmail, sendBulkEmail, sendSingleEmail, studioSender } from "@/lib/email";
 import { logAudit, logError } from "@/lib/logging";
 import { isEnabledPartner } from "@/lib/partnerSettings";
-import { CURRENCY } from "@/lib/utils";
+import { currencyCode } from "@/lib/utils";
 
 /**
  * Returns credits to members holding active bookings on the given sessions,
@@ -1012,7 +1012,7 @@ export async function createPromoCode(formData: FormData) {
     const coupon = await stripe.coupons.create({
       ...(discountType === "percent"
         ? { percent_off: percentOff }
-        : { amount_off: Math.round(amountOff * 100), currency: CURRENCY.toLowerCase() }),
+        : { amount_off: Math.round(amountOff * 100), currency: currencyCode().toLowerCase() }),
       duration,
       ...(duration === "repeating" ? { duration_in_months: durationMonths } : {}),
       name: code,
@@ -1430,7 +1430,7 @@ async function createTrialCreditCode(
   try {
     const coupon = await stripe.coupons.create({
       amount_off: amountOffCents,
-      currency: CURRENCY.toLowerCase(),
+      currency: currencyCode().toLowerCase(),
       duration: "once",
       name: `Trial credit (membership #${membershipId})`,
     });
