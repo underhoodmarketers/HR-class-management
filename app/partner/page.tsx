@@ -1,12 +1,16 @@
 import Link from "next/link";
+import BrandMark from "@/components/BrandMark";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { locations, waiverTemplate } from "@/db/schema";
 import { PartnerSignupForm } from "@/components/PartnerSignupForm";
+import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "ClassPass & Gympass registration — Holistic Rhythm" };
+export async function generateMetadata() {
+  return { title: `ClassPass & Gympass registration — ${(await getSettings()).name}` };
+}
 
 /**
  * Public, one-time registration link for ClassPass / Gympass customers:
@@ -25,7 +29,7 @@ export default async function PartnerRegistrationPage() {
     <main className="grid min-h-screen place-items-center bg-cream px-6 py-12">
       <div className="w-full max-w-lg">
         <Link href="/" className="mb-8 block text-center font-display text-2xl font-600">
-          Holistic <span className="text-magenta">Rhythm</span>
+          <BrandMark size="lg" />
         </Link>
         <div className="card p-7">
           <h1 className="mb-1 text-lg font-700">Coming from ClassPass or Gympass?</h1>
@@ -38,7 +42,7 @@ export default async function PartnerRegistrationPage() {
             waiverTitle={waiver?.title ?? "Liability Waiver"}
             waiverBody={
               waiver?.body ??
-              "By joining Holistic Rhythm you acknowledge the physical nature of dance fitness and participate at your own risk."
+              `By joining ${(await getSettings()).name} you acknowledge the physical nature of dance fitness and participate at your own risk.`
             }
             studios={studios}
           />

@@ -13,6 +13,53 @@ import {
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
+// ---------- School settings (one row) ----------
+// Everything a school customises about its own copy of the app: name, logo,
+// colours, contact details and email identity. Read through
+// lib/settings.ts, which falls back to defaults when the row is missing.
+export const studioSettings = pgTable("studio_settings", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 160 }).notNull(),
+  tagline: varchar("tagline", { length: 200 }),
+  // Uploaded logo stored as a data: URL (small images only, see saveSettings).
+  logoDataUrl: text("logo_data_url"),
+  brandColor: varchar("brand_color", { length: 7 }).notNull().default("#C2185B"),
+  accentColor: varchar("accent_color", { length: 7 }).notNull().default("#FF7B00"),
+  contactEmail: varchar("contact_email", { length: 255 }),
+  contactPhone: varchar("contact_phone", { length: 40 }),
+  websiteUrl: text("website_url"),
+  // Display name on outgoing emails, and where customer replies go.
+  emailFromName: varchar("email_from_name", { length: 160 }),
+  replyToEmail: varchar("reply_to_email", { length: 255 }),
+  // Card payments through the school's own Stripe account (keys in env).
+  // Off = no card buttons at all; customers use the manual methods below.
+  cardPaymentsEnabled: boolean("card_payments_enabled").notNull().default(true),
+  // Adds a "card processing fee" line at checkout (see stripeFeeCents).
+  cardFeeToCustomer: boolean("card_fee_to_customer").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ---------- Manual payment methods ----------
+// Ways a customer can pay outside the app — Zelle, Venmo, PayPal, a bank
+// transfer, cash at the studio, anything. The customer sees the
+// instructions, says they've paid, and an admin approves it (stored in
+// zelle_payments, which now holds every manual payment request).
+export const paymentMethods = pgTable("payment_methods", {
+  id: serial("id").primaryKey(),
+  // zelle | venmo | paypal | cashapp | bank_transfer | cash | other
+  kind: varchar("kind", { length: 20 }).notNull().default("other"),
+  label: varchar("label", { length: 60 }).notNull(), // shown as "Pay with <label>"
+  // Where to send it: a handle, email, phone or account details.
+  recipient: varchar("recipient", { length: 200 }),
+  instructions: text("instructions"),
+  // Ask the customer for a reference (e.g. a Zelle confirmation number).
+  askForReference: boolean("ask_for_reference").notNull().default(true),
+  referenceLabel: varchar("reference_label", { length: 80 }),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // ---------- Users (admin + customers + instructors) ----------
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -278,6 +325,12 @@ export const zellePayments = pgTable("zelle_payments", {
     .notNull()
     .references(() => packages.id),
   amountCents: integer("amount_cents").notNull(),
+  // Which manual method the customer chose; methodLabel is a snapshot so
+  // history still reads right if the method is renamed or deleted. Null on
+  // requests made before payment methods existed (those were Zelle).
+  paymentMethodId: integer("payment_method_id").references(() => paymentMethods.id, { onDelete: "set null" }),
+  methodLabel: varchar("method_label", { length: 60 }),
+  // The customer's reference for the payment (e.g. Zelle confirmation number).
   confirmationNumber: varchar("confirmation_number", { length: 100 }),
   status: varchar("status", { length: 16 }).notNull().default("pending"), // pending | approved | rejected
   membershipId: integer("membership_id").references(() => memberships.id, {
@@ -621,6 +674,7 @@ export const promoCodeLocationsRelations = relations(promoCodeLocations, ({ one 
 }));
 
 export const zellePaymentsRelations = relations(zellePayments, ({ one }) => ({
+  method: one(paymentMethods, { fields: [zellePayments.paymentMethodId], references: [paymentMethods.id] }),
   user: one(users, { fields: [zellePayments.userId], references: [users.id] }),
   package: one(packages, { fields: [zellePayments.packageId], references: [packages.id] }),
   membership: one(memberships, {
@@ -718,6 +772,8 @@ export const passwordResetTokensRelations = relations(passwordResetTokens, ({ on
   user: one(users, { fields: [passwordResetTokens.userId], references: [users.id] }),
 }));
 
+export type StudioSettings = typeof studioSettings.$inferSelect;
+export type PaymentMethod = typeof paymentMethods.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type ClassSession = typeof classSessions.$inferSelect;
 export type Package = typeof packages.$inferSelect;

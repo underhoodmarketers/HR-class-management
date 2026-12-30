@@ -4,20 +4,29 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { packages, zellePayments } from "@/db/schema";
+import { packages, paymentMethods, zellePayments } from "@/db/schema";
 import { requireUser } from "@/lib/guards";
 import { resolveAttendanceSlots, resolveStartDate, type AttendanceSlot } from "@/lib/queries";
 import { validateDropInClass } from "@/lib/dropInClasses";
 import { resolveReferrer } from "@/lib/referrals";
 import { DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 
-export async function requestZellePayment(formData: FormData) {
+/**
+ * A customer says they've paid (or will pay) with one of the school's
+ * manual methods — Zelle, Venmo, cash… An admin approves it on the
+ * Payments page, which grants the membership.
+ */
+export async function requestManualPayment(formData: FormData) {
   const session = await requireUser();
   const packageId = Number(formData.get("packageId"));
-  const confirmationNumber = String(formData.get("confirmationNumber") || "").trim() || null;
+  const confirmationNumber = String(formData.get("confirmationNumber") || "").trim().slice(0, 100) || null;
 
-  if (!confirmationNumber) {
-    redirect("/portal/packages?error=zelle_confirmation_required");
+  const method = await db.query.paymentMethods.findFirst({
+    where: eq(paymentMethods.id, Number(formData.get("paymentMethodId")) || 0),
+  });
+  if (!method || !method.active) redirect("/portal/packages?error=method_unavailable");
+  if (method.askForReference && !confirmationNumber) {
+    redirect("/portal/packages?error=payment_reference_required");
   }
 
   const pkg = await db.query.packages.findFirst({
@@ -64,6 +73,8 @@ export async function requestZellePayment(formData: FormData) {
     userId: session.userId,
     packageId: pkg.id,
     amountCents: pkg.priceCents,
+    paymentMethodId: method.id,
+    methodLabel: method.label,
     confirmationNumber,
     status: "pending",
     requestedSlots: resolvedSlots.length > 0 ? JSON.stringify(resolvedSlots) : null,
@@ -73,5 +84,5 @@ export async function requestZellePayment(formData: FormData) {
   });
 
   revalidatePath("/portal/packages");
-  redirect("/portal/packages?zelleRequested=1");
+  redirect(`/portal/packages?paymentRequested=${encodeURIComponent(method.label)}`);
 }

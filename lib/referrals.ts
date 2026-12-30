@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { bookings, classSessions, memberships, packages, referrals, signupAttempts, userLocations, users } from "@/db/schema";
 import { normalizePhone } from "./contact";
 import { logAudit, logError } from "./logging";
-import { sendSingleEmail } from "./email";
+import { sendSingleEmail, studioSender } from "./email";
 import { DROP_IN_PACKAGE_NAME, formatDay, fromStudioTime, studioDateKey } from "./utils";
 
 // Repeated guessing of a referrer's last 4 digits is capped per buyer
@@ -281,11 +281,13 @@ export async function processReferralRewards(): Promise<{ rewarded: number; void
             : `we've added a free class to your ${outcome.packageName}${
                 outcome.creditAdded ? "" : " (your unlimited classes continue)"
               }${outcome.endsAtAfter ? ` and extended it to ${formatDay(outcome.endsAtAfter)} so you have time to use it` : ""}.`;
+        const sender = await studioSender();
         await sendSingleEmail(
-          "Holistic Rhythm <team@myholisticrhythm.com>",
+          sender.from,
           r.referrer.email,
           "Thanks for the referral — a free class is on us!",
-          `Hi ${firstName},\n\n${friend} came to class thanks to you, so ${what}\n\nThank you for sharing Holistic Rhythm!\n\nThe Holistic Rhythm team`
+          `Hi ${firstName},\n\n${friend} came to class thanks to you, so ${what}\n\nThank you for sharing ${sender.name}!\n\nThe ${sender.name} team`,
+          sender.replyTo
         );
       } catch (err) {
         await logError({

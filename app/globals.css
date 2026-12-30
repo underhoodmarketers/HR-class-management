@@ -4,6 +4,14 @@
 
 :root {
   color-scheme: light;
+  /* Default palette (Holistic Rhythm); app/layout.tsx overrides these with
+     the school's saved colours. "r g b" channels for Tailwind opacity. */
+  --brand: 194 24 91;
+  --brand-bright: 212 0 106;
+  --brand-deep: 142 18 70;
+  --brand-soft: 252 228 236;
+  --accent: 255 123 0;
+  --accent-2: 255 184 0;
 }
 
 body {

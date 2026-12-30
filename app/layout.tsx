@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Poppins, Fraunces } from "next/font/google";
 import "./globals.css";
+import { getSettings } from "@/lib/settings";
+import { paletteVars } from "@/lib/theme";
 
 const poppins = Poppins({
   subsets: ["latin"],
@@ -14,18 +16,27 @@ const fraunces = Fraunces({
   variable: "--font-fraunces",
 });
 
-export const metadata: Metadata = {
-  title: "Holistic Rhythm — Studio",
-  description: "Class scheduling, memberships, and member portal for Holistic Rhythm.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const s = await getSettings();
+  return {
+    title: `${s.name} — Studio`,
+    description: `Class scheduling, memberships, and member portal for ${s.name}.`,
+    icons: s.logoDataUrl ? { icon: "/brand/logo" } : undefined,
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const s = await getSettings();
   return (
-    <html lang="en" className={`${poppins.variable} ${fraunces.variable}`}>
+    <html
+      lang="en"
+      className={`${poppins.variable} ${fraunces.variable}`}
+      style={paletteVars(s.brandColor, s.accentColor) as React.CSSProperties}
+    >
       <body className="font-sans">{children}</body>
     </html>
   );

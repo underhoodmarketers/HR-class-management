@@ -10,7 +10,9 @@ export function SignupForm({
   waiverBody,
   studios,
   next,
+  schoolName,
 }: {
+  schoolName: string;
   waiverTitle: string;
   waiverBody: string;
   studios: { id: number; name: string }[];
@@ -90,7 +92,7 @@ export function SignupForm({
       ) : null}
 
       <SubmitButton className="w-full" pendingText="Creating profile…">
-        Join Holistic Rhythm
+        Join {schoolName}
       </SubmitButton>
     </form>
   );

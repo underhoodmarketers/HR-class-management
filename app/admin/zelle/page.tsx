@@ -1,7 +1,12 @@
-import { desc, eq, ne } from "drizzle-orm";
+import { asc, desc, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { locations, zellePayments } from "@/db/schema";
-import { updateZelleSettings, approveZellePayment, rejectZellePayment } from "@/app/actions/admin";
+import { locations, paymentMethods, zellePayments } from "@/db/schema";
+import { approveZellePayment, rejectZellePayment } from "@/app/actions/admin";
+import { saveCardSettings, togglePaymentMethod, deletePaymentMethod } from "@/app/actions/payments";
+import PaymentMethodForm from "@/components/PaymentMethodForm";
+import { METHOD_PRESETS } from "@/lib/payments";
+import { getSettings } from "@/lib/settings";
+import { stripeConfigured } from "@/lib/stripe";
 import { formatDay, formatTime, formatMoney, formatAttendanceSlots, fromStudioTime } from "@/lib/utils";
 
 function parseRequestedSlots(raw: string | null): { locationId: number; weekday: number }[] {
@@ -16,16 +21,23 @@ function parseRequestedSlots(raw: string | null): { locationId: number; weekday:
 export const dynamic = "force-dynamic";
 
 const errorMessages: Record<string, string> = {
-  invalid: "Enter where customers should send Zelle payments.",
+  method_label: "Give the payment method a name.",
 };
 
-export default async function ZellePage({
+const savedMessages: Record<string, string> = {
+  card: "Card payment settings saved.",
+  method: "Payment method saved.",
+  deleted: "Payment method removed.",
+};
+
+export default async function PaymentsPage({
   searchParams,
 }: {
   searchParams: { saved?: string; error?: string };
 }) {
-  const [settings, pending, history, allLocations] = await Promise.all([
-    db.query.zelleSettings.findFirst(),
+  const [settings, methods, pending, history, allLocations] = await Promise.all([
+    getSettings(),
+    db.query.paymentMethods.findMany({ orderBy: [asc(paymentMethods.sortOrder), asc(paymentMethods.id)] }),
     db.query.zellePayments.findMany({
       where: eq(zellePayments.status, "pending"),
       with: { user: true, package: true, session: { with: { location: true, classType: true } } },
@@ -45,16 +57,17 @@ export default async function ZellePage({
     searchParams.error && errorMessages[searchParams.error]
       ? { tone: "error" as const, text: errorMessages[searchParams.error] }
       : searchParams.saved
-      ? { tone: "ok" as const, text: "Zelle info saved." }
+      ? { tone: "ok" as const, text: savedMessages[searchParams.saved] ?? "Saved." }
       : null;
+  const stripeKeys = stripeConfigured();
 
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="font-display text-3xl font-600">Zelle payments</h1>
+        <h1 className="font-display text-3xl font-600">Payments</h1>
         <p className="text-sm text-ink/50">
-          Customers can request to pay by Zelle instead of card. Verify against your bank
-          activity, then approve to grant their membership.
+          Choose how customers pay. For anything other than card, they tell you they&apos;ve paid;
+          check it, then approve to grant their membership.
         </p>
       </div>
 
@@ -71,38 +84,78 @@ export default async function ZellePage({
       ) : null}
 
       <div className="grid gap-8 lg:grid-cols-[380px_1fr]">
-        <div className="card h-fit p-6">
-          <h2 className="mb-4 font-600">Where to send payment</h2>
-          <form action={updateZelleSettings} className="space-y-4">
-            <div>
-              <label className="label">Zelle recipient</label>
-              <input
-                name="recipient"
-                defaultValue={settings?.recipient ?? ""}
-                placeholder="studio@example.com or (555) 123-4567"
-                required
-                className="input"
-              />
-            </div>
-            <div>
-              <label className="label">
-                Extra instructions <span className="font-400 text-ink/40">(optional)</span>
+        <div className="space-y-6">
+          <div className="card h-fit p-6">
+            <h2 className="mb-1 font-600">Card payments</h2>
+            <p className="mb-4 text-xs text-ink/50">Paid online through your own Stripe account.</p>
+            {!stripeKeys ? (
+              <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                Stripe isn&apos;t connected on this copy of the app, so card payments are off whatever you choose here.
+              </p>
+            ) : null}
+            <form action={saveCardSettings} className="space-y-3">
+              <label className="flex items-center gap-2 text-sm text-ink/70">
+                <input type="checkbox" name="cardPaymentsEnabled" defaultChecked={settings.cardPaymentsEnabled} />
+                Accept card payments
               </label>
-              <textarea
-                name="instructions"
-                defaultValue={settings?.instructions ?? ""}
-                placeholder="e.g. Please include your name in the memo."
-                rows={3}
-                className="input"
-              />
-            </div>
-            <button className="btn-primary w-full">Save</button>
-          </form>
-          {!settings ? (
-            <p className="mt-3 text-xs text-amber-700">
-              Not set yet — the Zelle option is hidden from customers until you save this.
+              <label className="flex items-center gap-2 text-sm text-ink/70">
+                <input type="checkbox" name="cardFeeToCustomer" defaultChecked={settings.cardFeeToCustomer} />
+                Add the card processing fee to the customer&apos;s total
+              </label>
+              <button className="btn-subtle w-full">Save card settings</button>
+            </form>
+          </div>
+
+          <div className="card h-fit p-6">
+            <h2 className="mb-1 font-600">Other ways to pay</h2>
+            <p className="mb-4 text-xs text-ink/50">
+              Zelle, Venmo, PayPal, bank transfer, cash or anything else. Each one gets its own button.
             </p>
-          ) : null}
+            {methods.length === 0 ? (
+              <p className="mb-4 text-sm text-ink/40">None yet.</p>
+            ) : (
+              <ul className="mb-5 space-y-2">
+                {methods.map((m) => (
+                  <li key={m.id} className="rounded-xl border border-ink/10 p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-600">
+                          {m.label}{" "}
+                          {!m.active ? <span className="badge ml-1 bg-ink/10 text-ink/50">hidden</span> : null}
+                        </p>
+                        {m.recipient ? <p className="truncate text-xs text-ink/50">{m.recipient}</p> : null}
+                      </div>
+                      <div className="flex shrink-0 gap-1">
+                        <form action={togglePaymentMethod}>
+                          <input type="hidden" name="id" value={m.id} />
+                          <button className="rounded-full px-2.5 py-1 text-xs font-semibold text-magenta hover:bg-blush">
+                            {m.active ? "Hide" : "Show"}
+                          </button>
+                        </form>
+                        <form action={deletePaymentMethod}>
+                          <input type="hidden" name="id" value={m.id} />
+                          <button className="rounded-full px-2.5 py-1 text-xs text-red-600 hover:bg-red-50">Remove</button>
+                        </form>
+                      </div>
+                    </div>
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-xs font-semibold text-ink/50">Edit</summary>
+                      <div className="mt-3">
+                        <PaymentMethodForm presets={METHOD_PRESETS} method={m} />
+                      </div>
+                    </details>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {/* Keyed on the count so the form starts empty again after each add. */}
+            <details key={methods.length} open={methods.length === 0}>
+              <summary className="cursor-pointer text-sm font-semibold text-magenta">+ Add a payment method</summary>
+              <div className="mt-3">
+                <PaymentMethodForm presets={METHOD_PRESETS} />
+              </div>
+            </details>
+          </div>
         </div>
 
         <div className="space-y-6">
@@ -122,7 +175,8 @@ export default async function ZellePage({
                     <div>
                       <p className="font-600">{z.user.name}</p>
                       <p className="text-sm text-ink/60">
-                        {z.package.name} · {formatMoney(z.amountCents)}
+                        {z.package.name} · {formatMoney(z.amountCents)} ·{" "}
+                        <span className="font-600">{z.methodLabel ?? "Zelle"}</span>
                       </p>
                       {hasSchedule ? (
                         <p className="mt-1 text-xs text-ink/50">
@@ -140,9 +194,7 @@ export default async function ZellePage({
                         </p>
                       ) : null}
                       <p className="mt-1 text-xs text-ink/40">
-                        {z.confirmationNumber
-                          ? `Confirmation: ${z.confirmationNumber}`
-                          : "No confirmation number given"}{" "}
+                        {z.confirmationNumber ? `Reference: ${z.confirmationNumber}` : "No reference given"}{" "}
                         · submitted {formatDay(z.createdAt)}
                       </p>
                     </div>
@@ -173,7 +225,9 @@ export default async function ZellePage({
                   <li key={z.id} className="flex items-center justify-between gap-3 p-4 text-sm">
                     <div>
                       <span className="font-medium">{z.user.name}</span>
-                      <span className="text-ink/50"> · {z.package.name} · {formatMoney(z.amountCents)}</span>
+                      <span className="text-ink/50">
+                        {" "}· {z.package.name} · {formatMoney(z.amountCents)} · {z.methodLabel ?? "Zelle"}
+                      </span>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <span

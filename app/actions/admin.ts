@@ -26,7 +26,6 @@ import {
   waiverSignatures,
   waiverTemplate,
   zellePayments,
-  zelleSettings,
 } from "@/db/schema";
 import { requireAdmin } from "@/lib/guards";
 import { hashPassword } from "@/lib/auth";
@@ -57,7 +56,7 @@ import {
 } from "@/lib/utils";
 import { randomUUID } from "crypto";
 import { stripe, stripeConfigured } from "@/lib/stripe";
-import { sendPackagePurchaseEmail, sendBulkEmail, sendSingleEmail } from "@/lib/email";
+import { sendPackagePurchaseEmail, sendBulkEmail, sendSingleEmail, studioSender } from "@/lib/email";
 import { logAudit, logError } from "@/lib/logging";
 
 /**
@@ -899,7 +898,7 @@ export async function updateWaiver(formData: FormData) {
   const body = String(formData.get("body") || "").trim();
   if (!title || !body) return;
 
-  const current = await db.query.waiverTemplate.findFirst();
+  const current = await db.query.waiverTemplate.findFirst({ orderBy: [desc(waiverTemplate.version)] });
   if (current) {
     await db
       .update(waiverTemplate)
@@ -1681,32 +1680,9 @@ export async function deleteInstructor(formData: FormData) {
   redirect("/admin/instructors?deleted=1");
 }
 
-// ---------- Zelle payments ----------
-export async function updateZelleSettings(formData: FormData) {
-  const admin = await requireAdmin();
-  const recipient = String(formData.get("recipient") || "").trim();
-  const instructions = String(formData.get("instructions") || "").trim() || null;
-  if (!recipient) {
-    redirect("/admin/zelle?error=invalid");
-  }
-
-  const current = await db.query.zelleSettings.findFirst();
-  if (current) {
-    await db
-      .update(zelleSettings)
-      .set({ recipient, instructions, updatedAt: new Date() })
-      .where(eq(zelleSettings.id, current.id));
-  } else {
-    await db.insert(zelleSettings).values({ recipient, instructions });
-  }
-
-  await logAudit({ actorId: admin.userId, actorName: admin.name, action: "update_zelle_settings", targetType: "zelle_settings", details: { recipient } });
-
-  revalidatePath("/admin/zelle");
-  revalidatePath("/portal/packages");
-  redirect("/admin/zelle?saved=1");
-}
-
+// ---------- Manual payments (Zelle, Venmo, cash…) ----------
+// Approved requests use billingType "zelle", which throughout the app means
+// "a manual payment an admin verified" — whichever method was used.
 export async function approveZellePayment(formData: FormData) {
   const admin = await requireAdmin();
   const id = Number(formData.get("id"));
@@ -1800,6 +1776,7 @@ export async function approveZellePayment(formData: FormData) {
       customerId: request.userId,
       membershipId: membership.id,
       amountCents: request.amountCents,
+      method: request.methodLabel ?? "Zelle",
       ...(request.sessionId ? { heldSessionId: request.sessionId, bookedSessionId } : {}),
     },
   });
@@ -2085,7 +2062,8 @@ export async function sendAdminBulkEmail(formData: FormData) {
       : null;
     if (!customer) redirect("/admin?error=email_no_customer");
 
-    await sendSingleEmail("Holistic Rhythm <team@myholisticrhythm.com>", customer.email, subject, body);
+    const sender = await studioSender();
+    await sendSingleEmail(sender.from, customer.email, subject, body, sender.replyTo);
     await logAudit({
       actorId: admin.userId,
       actorName: admin.name,
@@ -2117,12 +2095,8 @@ export async function sendAdminBulkEmail(formData: FormData) {
     redirect("/admin?error=email_no_recipients");
   }
 
-  const { sent } = await sendBulkEmail(
-    "Holistic Rhythm <team@myholisticrhythm.com>",
-    recipients,
-    subject,
-    body
-  );
+  const sender = await studioSender();
+  const { sent } = await sendBulkEmail(sender.from, recipients, subject, body, sender.replyTo);
 
   await logAudit({
     actorId: admin.userId,
@@ -2158,7 +2132,8 @@ export async function sendAdminCustomerEmail(formData: FormData) {
     redirect(`/admin/customers?${params.toString()}`);
   }
 
-  await sendSingleEmail("Holistic Rhythm <team@myholisticrhythm.com>", customer.email, subject, body);
+  const sender = await studioSender();
+    await sendSingleEmail(sender.from, customer.email, subject, body, sender.replyTo);
 
   await logAudit({
     actorId: admin.userId,

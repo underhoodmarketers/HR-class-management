@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import BuyButton from "@/components/BuyButton";
-import ZelleButton from "@/components/ZelleButton";
+import ManualPaymentButton, { type ManualMethod } from "@/components/ManualPaymentButton";
 import { type BillingType } from "@/app/actions/checkout";
 import { formatMoney, stripeFeeCents } from "@/lib/utils";
 
@@ -23,8 +23,9 @@ export default function PackageTierCard({
   highlighted,
   initialVariantId,
   autoOpenBillingType,
-  zelleRecipient,
-  zelleInstructions,
+  card,
+  cardFee,
+  methods,
 }: {
   tierName: string;
   perWeekLabel: string;
@@ -32,8 +33,10 @@ export default function PackageTierCard({
   highlighted?: boolean;
   initialVariantId?: number;
   autoOpenBillingType?: BillingType | null;
-  zelleRecipient: string | null;
-  zelleInstructions: string | null;
+  /** Card checkout available, and whether a processing fee is added. */
+  card: boolean;
+  cardFee: boolean;
+  methods: ManualMethod[];
 }) {
   const initialIndex = Math.max(
     0,
@@ -72,7 +75,7 @@ export default function PackageTierCard({
           {formatMoney(v.priceCents)}
           <span className="ml-1 text-sm font-500 text-ink/40">paid in full</span>
         </p>
-        {v.recurringPriceCents != null ? (
+        {card && v.recurringPriceCents != null ? (
           <p className="mt-1 text-sm text-ink/60">
             or {formatMoney(v.recurringPriceCents)} every {v.billingWeeks} weeks on autopay
             {savingsCents ? (
@@ -82,9 +85,11 @@ export default function PackageTierCard({
             ) : null}
           </p>
         ) : null}
-        <p className="mt-1 text-xs text-ink/40">
-          + {formatMoney(stripeFeeCents(v.priceCents))} card processing fee
-        </p>
+        {cardFee ? (
+          <p className="mt-1 text-xs text-ink/40">
+            + {formatMoney(stripeFeeCents(v.priceCents))} card processing fee
+          </p>
+        ) : null}
       </div>
 
       <ul className="mt-3 space-y-1 text-sm text-ink/60">
@@ -93,6 +98,7 @@ export default function PackageTierCard({
       </ul>
 
       <div className="mt-6 flex flex-col gap-2">
+        {card ? (
         <BuyButton
           packageId={v.id}
           billingType="one_time"
@@ -100,7 +106,8 @@ export default function PackageTierCard({
           className="btn-primary w-full"
           autoOpen={isTarget && autoOpenBillingType === "one_time"}
         />
-        {v.recurringPriceCents != null ? (
+        ) : null}
+        {card && v.recurringPriceCents != null ? (
           <BuyButton
             packageId={v.id}
             billingType="recurring"
@@ -109,15 +116,19 @@ export default function PackageTierCard({
             autoOpen={isTarget && autoOpenBillingType === "recurring"}
           />
         ) : null}
-        <ZelleButton
-          packageId={v.id}
-          priceCents={v.priceCents}
-          recipient={zelleRecipient}
-          instructions={zelleInstructions}
-          className="btn-subtle w-full"
-        />
-        {zelleRecipient ? (
-          <p className="text-center text-xs text-ink/40">No processing fee via Zelle</p>
+        {methods.map((m, idx) => (
+          <ManualPaymentButton
+            key={m.id}
+            packageId={v.id}
+            priceCents={v.priceCents}
+            method={m}
+            className={!card && idx === 0 ? "btn-primary w-full" : "btn-subtle w-full"}
+          />
+        ))}
+        {cardFee && methods.length > 0 ? (
+          <p className="text-center text-xs text-ink/40">
+            No processing fee with {methods.length > 1 ? `${methods.slice(0, -1).map((m) => m.label).join(", ")} or ${methods[methods.length - 1].label}` : methods[0]?.label}
+          </p>
         ) : null}
       </div>
     </div>

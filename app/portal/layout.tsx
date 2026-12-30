@@ -1,4 +1,5 @@
 import Link from "next/link";
+import BrandMark from "@/components/BrandMark";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { waiverSignatures, waiverTemplate } from "@/db/schema";
@@ -6,6 +7,7 @@ import { requireUser } from "@/lib/guards";
 import { logoutAction } from "@/app/actions/auth";
 import MobileNav from "@/components/MobileNav";
 import WaiverGateModal from "@/components/WaiverGateModal";
+import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +45,7 @@ export default async function PortalLayout({
         title: template?.title ?? "Liability Waiver",
         body:
           template?.body ??
-          "By joining Holistic Rhythm you acknowledge the physical nature of dance fitness and participate at your own risk.",
+          `By joining ${(await getSettings()).name} you acknowledge the physical nature of dance fitness and participate at your own risk.`,
       };
     }
   }
@@ -61,7 +63,7 @@ export default async function PortalLayout({
               </form>
             </MobileNav>
             <Link href="/portal" className="font-display text-lg font-600">
-              Holistic <span className="text-magenta">Rhythm</span>
+              <BrandMark size="sm" />
             </Link>
           </div>
           <nav className="hidden items-center gap-1 lg:flex">

@@ -1,9 +1,11 @@
 import Link from "next/link";
+import BrandMark from "@/components/BrandMark";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { dropInInvites, locations, waiverTemplate } from "@/db/schema";
 import { AcceptInviteForm } from "@/components/AcceptInviteForm";
 import { formatDay, formatTime } from "@/lib/utils";
+import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +28,7 @@ export default async function InvitePage({ params }: { params: { token: string }
     <main className="grid min-h-screen place-items-center bg-cream px-6 py-12">
       <div className="w-full max-w-lg">
         <Link href="/" className="mb-8 block text-center font-display text-2xl font-600">
-          Holistic <span className="text-magenta">Rhythm</span>
+          <BrandMark size="lg" />
         </Link>
         <div className="card p-7">
           {invalid ? (
@@ -68,7 +70,7 @@ export default async function InvitePage({ params }: { params: { token: string }
                 waiverTitle={waiver?.title ?? "Liability Waiver"}
                 waiverBody={
                   waiver?.body ??
-                  "By joining Holistic Rhythm you acknowledge the physical nature of dance fitness and participate at your own risk."
+                  `By joining ${(await getSettings()).name} you acknowledge the physical nature of dance fitness and participate at your own risk.`
                 }
                 studios={studios}
               />

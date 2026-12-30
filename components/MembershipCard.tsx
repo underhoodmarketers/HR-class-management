@@ -42,7 +42,7 @@ type PackageOption = {
 const BILLING_LABELS: Record<string, string> = {
   one_time: "Card (one-time)",
   recurring: "Card (autopay)",
-  zelle: "Zelle",
+  zelle: "Zelle / approved manual payment",
   manual: "Manual / other",
 };
 
@@ -383,7 +383,7 @@ function EditMembershipForm({
         <select name="billingType" defaultValue={membership.billingType} className="input">
           <option value="one_time">Card (one-time)</option>
           <option value="recurring">Card (autopay)</option>
-          <option value="zelle">Zelle</option>
+          <option value="zelle">Zelle / approved manual payment</option>
           <option value="manual">Manual / other</option>
         </select>
       </div>
@@ -483,7 +483,7 @@ function CreateMembershipForm({
         <select name="billingType" defaultValue="manual" className="input">
           <option value="one_time">Card (one-time)</option>
           <option value="recurring">Card (autopay)</option>
-          <option value="zelle">Zelle</option>
+          <option value="zelle">Zelle / approved manual payment</option>
           <option value="manual">Manual / other</option>
         </select>
       </div>

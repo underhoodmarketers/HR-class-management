@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
 import { logoutAction } from "@/app/actions/auth";
 import MobileNav from "@/components/MobileNav";
+import BrandMark from "@/components/BrandMark";
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +13,12 @@ const nav = [
   { href: "/admin/instructors", label: "Instructors" },
   { href: "/admin/packages", label: "Packages" },
   { href: "/admin/promo-codes", label: "Promo codes" },
-  { href: "/admin/zelle", label: "Zelle payments" },
+  { href: "/admin/zelle", label: "Payments" },
   { href: "/admin/leaderboard", label: "Leaderboard" },
   { href: "/admin/locations", label: "Studios & classes" },
   { href: "/admin/waiver", label: "Waiver" },
   { href: "/admin/location-finances", label: "Finances", newTab: true },
+  { href: "/admin/settings", label: "Settings" },
   { href: "/admin/logs", label: "Logs" },
   { href: "/admin/profile", label: "Profile" },
 ];
@@ -31,8 +33,8 @@ export default async function AdminLayout({
   return (
     <div className="min-h-screen bg-cream lg:grid lg:grid-cols-[240px_1fr]">
       <aside className="hidden flex-col border-r border-ink/5 bg-white p-5 lg:flex">
-        <Link href="/admin" className="mb-8 font-display text-xl font-600">
-          Holistic <span className="text-magenta">Rhythm</span>
+        <Link href="/admin" className="mb-8 text-xl">
+          <BrandMark />
         </Link>
         <nav className="flex flex-1 flex-col gap-1">
           {nav.map((item) => (
@@ -58,7 +60,7 @@ export default async function AdminLayout({
       <header className="relative flex items-center justify-between border-b border-ink/5 bg-white px-5 py-3 lg:hidden">
         <div className="flex items-center gap-2">
           <MobileNav items={nav} />
-          <span className="font-display text-lg font-600">Holistic Rhythm</span>
+          <BrandMark size="sm" className="text-lg" />
         </div>
         <form action={logoutAction}>
           <button className="text-sm font-semibold text-magenta">Sign out</button>

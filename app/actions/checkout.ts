@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { classSessions, memberships, packages, users, userLocations, locations } from "@/db/schema";
 import { requireUser } from "@/lib/guards";
 import { stripe, stripeConfigured } from "@/lib/stripe";
+import { getPaymentOptions } from "@/lib/payments";
 import { stripeFeeCents, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 import { resolvePromoCode, promoClassWindowBounds } from "@/lib/promoCodes";
 import { listDropInClassOptions, validateDropInClass, type DropInClassOption } from "@/lib/dropInClasses";
@@ -277,8 +278,9 @@ export async function createEmbeddedCheckout(
     referrerUserId = resolved.referrerUserId;
   }
 
-  if (!stripeConfigured()) {
-    return { error: "Payments aren't set up yet. Please contact the studio." };
+  const paymentOptions = await getPaymentOptions();
+  if (!paymentOptions.card) {
+    return { error: "Card payments aren't available. Please pick another way to pay or contact the studio." };
   }
 
   let discounts: { promotion_code: string }[] | undefined;
@@ -340,15 +342,19 @@ export async function createEmbeddedCheckout(
                 },
               },
             },
-            {
-              quantity: 1,
-              price_data: {
-                currency: "usd",
-                unit_amount: stripeFeeCents(pkg.recurringPriceCents!),
-                recurring: { interval: "week", interval_count: pkg.billingWeeks! },
-                product_data: { name: "Card processing fee" },
-              },
-            },
+            ...(paymentOptions.cardFee
+              ? [
+                  {
+                    quantity: 1,
+                    price_data: {
+                      currency: "usd",
+                      unit_amount: stripeFeeCents(pkg.recurringPriceCents!),
+                      recurring: { interval: "week" as const, interval_count: pkg.billingWeeks! },
+                      product_data: { name: "Card processing fee" },
+                    },
+                  },
+                ]
+              : []),
           ],
           subscription_data: { metadata },
           metadata,
@@ -372,14 +378,18 @@ export async function createEmbeddedCheckout(
                 },
               },
             },
-            {
-              quantity: 1,
-              price_data: {
-                currency: "usd",
-                unit_amount: stripeFeeCents(pkg.priceCents * quantity),
-                product_data: { name: "Card processing fee" },
-              },
-            },
+            ...(paymentOptions.cardFee
+              ? [
+                  {
+                    quantity: 1,
+                    price_data: {
+                      currency: "usd",
+                      unit_amount: stripeFeeCents(pkg.priceCents * quantity),
+                      product_data: { name: "Card processing fee" },
+                    },
+                  },
+                ]
+              : []),
           ],
           metadata,
           ...(discounts ? { discounts } : {}),

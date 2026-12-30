@@ -1,8 +1,20 @@
 import "server-only";
 import { Resend } from "resend";
+import { getSettings } from "./settings";
 
-const FROM_EMAIL = "Holistic Rhythm <team@myholisticrhythm.com>";
-const TEAM_EMAIL = "team@myholisticrhythm.com";
+/**
+ * Who emails come from, per the school's settings. The sending address must
+ * be on a domain verified with Resend, so it comes from EMAIL_FROM_ADDRESS;
+ * the school's name is the display name and replies go to the school's own
+ * inbox. teamEmail gets a copy of reminder emails.
+ */
+export async function studioSender() {
+  const s = await getSettings();
+  const address = process.env.EMAIL_FROM_ADDRESS || "team@myholisticrhythm.com";
+  const displayName = (s.emailFromName || s.name).replace(/[<>"]/g, "");
+  const replyTo = s.replyToEmail || s.contactEmail || undefined;
+  return { name: s.name, from: `${displayName} <${address}>`, replyTo, teamEmail: replyTo };
+}
 
 // Instantiated lazily so the app can boot without Resend configured yet.
 const resend = new Resend(process.env.RESEND_API_KEY || "re_placeholder");
@@ -16,12 +28,14 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string) {
     console.warn(`RESEND_API_KEY not set — skipped password reset email to ${to}: ${resetUrl}`);
     return;
   }
+  const sender = await studioSender();
   await resend.emails.send({
-    from: FROM_EMAIL,
+    from: sender.from,
+    replyTo: sender.replyTo,
     to,
-    subject: "Reset your Holistic Rhythm password",
+    subject: `Reset your ${sender.name} password`,
     html: `
-      <p>Someone requested a password reset for your Holistic Rhythm account.</p>
+      <p>Someone requested a password reset for your ${sender.name} account.</p>
       <p><a href="${resetUrl}">Click here to set a new password</a>. This link expires in 1 hour.</p>
       <p>If you didn't request this, you can safely ignore this email.</p>
     `,
@@ -29,7 +43,7 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string) {
 }
 
 /** A direct, personal email to one customer — "to" is the customer themselves. */
-export async function sendSingleEmail(from: string, to: string, subject: string, body: string): Promise<void> {
+export async function sendSingleEmail(from: string, to: string, subject: string, body: string, replyTo?: string): Promise<void> {
   if (!emailConfigured()) {
     console.warn(`RESEND_API_KEY not set — skipped email to ${to}`);
     return;
@@ -38,7 +52,7 @@ export async function sendSingleEmail(from: string, to: string, subject: string,
     .split("\n")
     .map((line) => `<p>${line.trim() ? line : "&nbsp;"}</p>`)
     .join("");
-  await resend.emails.send({ from, to, subject, html });
+  await resend.emails.send({ from, to, subject, html, replyTo });
 }
 
 /**
@@ -51,7 +65,8 @@ export async function sendBulkEmail(
   from: string,
   recipients: string[],
   subject: string,
-  body: string
+  body: string,
+  replyTo?: string
 ): Promise<{ sent: number }> {
   if (!emailConfigured()) {
     console.warn(`RESEND_API_KEY not set — skipped bulk email to ${recipients.length} recipients`);
@@ -68,7 +83,7 @@ export async function sendBulkEmail(
   let sent = 0;
   for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
     const batch = recipients.slice(i, i + BATCH_SIZE);
-    await resend.emails.send({ from, to: from, bcc: batch, subject, html });
+    await resend.emails.send({ from, to: from, bcc: batch, subject, html, replyTo });
     sent += batch.length;
   }
   return { sent };
@@ -92,8 +107,10 @@ export async function sendPackagePurchaseEmail(
   const classesLine = credits === null ? "Unlimited classes" : `${credits} class${credits === 1 ? "" : "es"}`;
   const amount = (priceCents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 
+  const sender = await studioSender();
   await resend.emails.send({
-    from: FROM_EMAIL,
+    from: sender.from,
+    replyTo: sender.replyTo,
     to,
     subject: `Payment confirmed — ${packageName}`,
     html: `
@@ -125,13 +142,15 @@ export async function sendDropInInviteEmail(
     return;
   }
   const { friendName, inviterName, inviteUrl } = details;
+  const sender = await studioSender();
   await resend.emails.send({
-    from: FROM_EMAIL,
+    from: sender.from,
+    replyTo: sender.replyTo,
     to,
-    subject: `${inviterName} got you a Drop-In class at Holistic Rhythm`,
+    subject: `${inviterName} got you a Drop-In class at ${sender.name}`,
     html: `
       <p>Hi ${friendName},</p>
-      <p><strong>${inviterName}</strong> picked up a Drop-In class for you at Holistic Rhythm!</p>
+      <p><strong>${inviterName}</strong> picked up a Drop-In class for you at ${sender.name}!</p>
       <p><a href="${inviteUrl}">Finish setting up your account</a> to sign our liability waiver and book your class. This link is just for you — it creates your own login, separate from ${inviterName}'s.</p>
       <p>See you soon!</p>
     `,
@@ -147,10 +166,12 @@ export async function sendMembershipReminderEmail(
     return;
   }
   const { name, packageName, endsAt, portalUrl } = details;
+  const sender = await studioSender();
   await resend.emails.send({
-    from: FROM_EMAIL,
+    from: sender.from,
+    replyTo: sender.replyTo,
     to,
-    bcc: TEAM_EMAIL,
+    bcc: sender.teamEmail,
     subject: `Your ${packageName} package expires in 7 days`,
     html: `
       <p>Hi ${name},</p>
@@ -170,10 +191,12 @@ export async function sendMembershipExpiredEmail(
     return;
   }
   const { name, packageName, portalUrl } = details;
+  const sender = await studioSender();
   await resend.emails.send({
-    from: FROM_EMAIL,
+    from: sender.from,
+    replyTo: sender.replyTo,
     to,
-    bcc: TEAM_EMAIL,
+    bcc: sender.teamEmail,
     subject: `Your ${packageName} package has expired`,
     html: `
       <p>Hi ${name},</p>

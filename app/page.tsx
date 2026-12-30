@@ -1,6 +1,8 @@
 import Link from "next/link";
+import BrandMark from "@/components/BrandMark";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +18,7 @@ export default async function Home() {
 
       <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
         <span className="font-display text-xl font-600 tracking-tight">
-          Holistic <span className="text-gold">Rhythm</span>
+          <BrandMark highlightClass="text-gold" />
         </span>
         <Link href="/login" className="text-sm font-semibold text-white/80 hover:text-white">
           Sign in
@@ -39,7 +41,7 @@ export default async function Home() {
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/signup" className="btn-primary">
-              Join Holistic Rhythm
+              Join {(await getSettings()).name}
             </Link>
             <Link href="/login" className="btn-ghost border-white/30 bg-transparent text-white hover:bg-white/10">
               Member sign in

@@ -1,10 +1,14 @@
+import { desc } from "drizzle-orm";
 import { db } from "@/db";
+import { waiverTemplate } from "@/db/schema";
 import { updateWaiver } from "@/app/actions/admin";
+import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
 export default async function WaiverPage() {
-  const waiver = await db.query.waiverTemplate.findFirst();
+  // Always the highest version — older rows are kept as history.
+  const waiver = await db.query.waiverTemplate.findFirst({ orderBy: [desc(waiverTemplate.version)] });
 
   return (
     <div className="max-w-2xl space-y-8">
@@ -21,7 +25,7 @@ export default async function WaiverPage() {
           <label className="label">Title</label>
           <input
             name="title"
-            defaultValue={waiver?.title ?? "Holistic Rhythm Liability Waiver"}
+            defaultValue={waiver?.title ?? `${(await getSettings()).name} Liability Waiver`}
             className="input"
             required
           />

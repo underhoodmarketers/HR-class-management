@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { users, waiverSignatures, waiverTemplate } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { formatDay } from "@/lib/utils";
+import { getSettings } from "@/lib/settings";
 
 function escapeHtml(s: string): string {
   const map: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -61,7 +62,7 @@ export async function GET(
 </style>
 </head>
 <body>
-  <h1>Holistic Rhythm — ${escapeHtml(title)}</h1>
+  <h1>${escapeHtml((await getSettings()).name)} — ${escapeHtml(title)}</h1>
   <p class="meta">Customer: ${escapeHtml(customer.name)} (${escapeHtml(customer.email)})</p>
   <div class="body">${escapeHtml(body)}</div>
   <div class="signature">
