@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { createPromoCode } from "@/app/actions/admin";
 import CustomerMultiSelect from "./CustomerMultiSelect";
+import { CURRENCY } from "@/lib/utils";
 
 export default function PromoCodeForm({
   packages,
@@ -74,7 +75,7 @@ export default function PromoCodeForm({
         </div>
       ) : (
         <div>
-          <label className="label">Amount off (USD)</label>
+          <label className="label">Amount off ({CURRENCY})</label>
           <input
             type="number"
             name="amountOff"

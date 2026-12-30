@@ -100,7 +100,20 @@ async function prepareLogo(file: File): Promise<{ file: File; trimmed: boolean }
   return { file, trimmed: false }; // still too big: the server explains the limit
 }
 
-export default function SettingsForm({ settings, hasLogo, logoVersion }: { settings: Omit<StudioSettings, "logoDataUrl" | "updatedAt">; hasLogo: boolean; logoVersion: number }) {
+export default function SettingsForm({
+  settings,
+  hasLogo,
+  logoVersion,
+  timeZone,
+  currency,
+}: {
+  settings: Omit<StudioSettings, "logoDataUrl" | "updatedAt">;
+  hasLogo: boolean;
+  logoVersion: number;
+  /** Fixed when the school's copy is set up (see lib/utils.ts). */
+  timeZone: string;
+  currency: string;
+}) {
   const [state, action] = useFormState(saveSettingsAction, null as SettingsResult);
   const [brand, setBrand] = useState(settings.brandColor);
   const [accent, setAccent] = useState(settings.accentColor);
@@ -255,6 +268,52 @@ export default function SettingsForm({ settings, hasLogo, logoVersion }: { setti
             <label className="label" htmlFor="replyToEmail">Customer replies go to</label>
             <input id="replyToEmail" name="replyToEmail" type="email" defaultValue={settings.replyToEmail ?? ""} className="input" />
           </div>
+        </div>
+      </section>
+
+      <section className="card space-y-4 p-6">
+        <h2 className="font-display text-xl font-600">How your school runs</h2>
+        <div>
+          <label className="label" htmlFor="instructorRate">Instructor pay per class ({currency})</label>
+          <input
+            id="instructorRate"
+            name="instructorRate"
+            type="number"
+            min={0}
+            step="0.01"
+            defaultValue={(settings.instructorRateCents / 100).toFixed(2)}
+            className="input w-40"
+          />
+          <p className="mt-1 text-xs text-ink/40">
+            Used by the instructor pay reports and finances. Pay is worked out from classes held, so a change also
+            applies to past months.
+          </p>
+        </div>
+        <div>
+          <p className="label">Partner apps</p>
+          <label className="flex items-center gap-2 text-sm text-ink/70">
+            <input type="checkbox" name="classpassEnabled" defaultChecked={settings.classpassEnabled} />
+            ClassPass members can register and be checked in
+          </label>
+          <label className="mt-1.5 flex items-center gap-2 text-sm text-ink/70">
+            <input type="checkbox" name="gympassEnabled" defaultChecked={settings.gympassEnabled} />
+            Gympass (Wellhub) members can register and be checked in
+          </label>
+          <p className="mt-1 text-xs text-ink/40">With both off, the partner registration page is hidden.</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <p className="label">Time zone</p>
+            <p className="text-sm">{timeZone.replace(/_/g, " ")}</p>
+          </div>
+          <div>
+            <p className="label">Currency</p>
+            <p className="text-sm">{currency}</p>
+          </div>
+          <p className="text-xs text-ink/40 sm:col-span-2">
+            Set when your school&apos;s app was created. Changing them later would shift every class time and price, so
+            ask your provider if they&apos;re wrong.
+          </p>
         </div>
       </section>
 

@@ -2,7 +2,8 @@ import "server-only";
 import { and, eq, inArray, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { bookings, classSessions, locationExpenses, locationRevenueHistory, locations, memberships, zellePayments } from "@/db/schema";
-import { fromStudioTime, studioDateKey, monthLabel, INSTRUCTOR_RATE_CENTS, DROP_IN_PACKAGE_NAME } from "./utils";
+import { fromStudioTime, studioDateKey, monthLabel } from "./utils";
+import { getSettings } from "./settings";
 
 export type LedgerRow = {
   date: Date;
@@ -35,6 +36,7 @@ function splitEvenly(totalCents: number, n: number): number[] {
  */
 export async function getLocationLedgers() {
   const now = new Date();
+  const rateCents = (await getSettings()).instructorRateCents;
 
   const [allLocations, sessions, expenses, revenueHistory, candidateMemberships, approvedZellePayments] = await Promise.all([
     db.select().from(locations),
@@ -86,7 +88,7 @@ export async function getLocationLedgers() {
   // preference. Falls back to the usual split if it hasn't been booked yet
   // (we don't know the studio until then).
   const dropInMembershipIds = liveMemberships
-    .filter((m) => m.package.name === DROP_IN_PACKAGE_NAME)
+    .filter((m) => m.package.isDropIn)
     .map((m) => m.id);
   const dropInBookings =
     dropInMembershipIds.length > 0
@@ -131,7 +133,7 @@ export async function getLocationLedgers() {
         const paidCents = m.billingType === "zelle" ? zelleAmountByMembershipId.get(m.id) ?? m.package.priceCents : m.package.priceCents;
 
         const bookedLocationId =
-          m.package.name === DROP_IN_PACKAGE_NAME ? dropInLocationByMembershipId.get(m.id) : undefined;
+          m.package.isDropIn ? dropInLocationByMembershipId.get(m.id) : undefined;
         if (bookedLocationId !== undefined) {
           if (bookedLocationId !== location.id) continue; // this Drop-In's class was booked at a different studio
           ledger.push({
@@ -189,7 +191,7 @@ export async function getLocationLedgers() {
           date: fromStudioTime(`${monthKey}-01T12:00`),
           type: "Expense",
           description: `Instructor pay — ${monthLabel(monthKey)} (${count} class${count === 1 ? "" : "es"})`,
-          amountCents: -(count * INSTRUCTOR_RATE_CENTS),
+          amountCents: -(count * rateCents),
           category: "Instructor",
         });
       }

@@ -9,7 +9,6 @@ import { requireUser } from "@/lib/guards";
 import { resolveAttendanceSlots, resolveStartDate, type AttendanceSlot } from "@/lib/queries";
 import { validateDropInClass } from "@/lib/dropInClasses";
 import { resolveReferrer } from "@/lib/referrals";
-import { DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 
 /**
  * A customer says they've paid (or will pay) with one of the school's
@@ -48,7 +47,7 @@ export async function requestManualPayment(formData: FormData) {
   // A Drop-In is bought for one specific class. Its seat is held from now
   // (counted against capacity) and booked when an admin approves.
   let sessionId: number | null = null;
-  if (pkg.name === DROP_IN_PACKAGE_NAME) {
+  if (pkg.isDropIn) {
     sessionId = Number(formData.get("sessionId")) || null;
     if (!sessionId) redirect("/portal/packages?error=drop_in_class_required");
     const classCheck = await validateDropInClass({ packageId: pkg.id, sessionId, seatsNeeded: 1 });
@@ -58,7 +57,7 @@ export async function requestManualPayment(formData: FormData) {
   // Optional Drop-In referral, confirmed in the form by name + last 4.
   let referrerUserId: number | null = null;
   const referralName = String(formData.get("referralName") || "").trim();
-  if (pkg.name === DROP_IN_PACKAGE_NAME && referralName) {
+  if (pkg.isDropIn && referralName) {
     const resolved = await resolveReferrer(
       session.userId,
       referralName,

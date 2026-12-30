@@ -1,7 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { packages, zellePayments } from "@/db/schema";
-import { formatMoney, daysUntil, formatDay, stripeFeeCents, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
+import { formatMoney, daysUntil, formatDay, stripeFeeCents } from "@/lib/utils";
 import { requireUser } from "@/lib/guards";
 import { getActiveMemberships } from "@/lib/queries";
 import PackageTierCard from "@/components/PackageTierCard";
@@ -215,7 +215,7 @@ export default async function PortalPackages({
               </li>
             </ul>
             <div className="mt-6 flex flex-col gap-2">
-              {!payment.card ? null : p.name === DROP_IN_PACKAGE_NAME ? (
+              {!payment.card ? null : p.isDropIn ? (
                 <DropInBuyButton packageId={p.id} label="Buy now" className="btn-primary w-full" />
               ) : (
                 <BuyButton
@@ -232,7 +232,7 @@ export default async function PortalPackages({
                   packageId={p.id}
                   priceCents={p.priceCents}
                   method={m}
-                  isDropIn={p.name === DROP_IN_PACKAGE_NAME}
+                  isDropIn={p.isDropIn}
                   className={!payment.card && idx === 0 ? "btn-primary w-full" : "btn-subtle w-full"}
                 />
               ))}

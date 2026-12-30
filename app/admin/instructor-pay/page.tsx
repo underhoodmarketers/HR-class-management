@@ -12,12 +12,10 @@ import {
   studioDateKey,
   shiftMonthKey,
   monthLabel,
-  INSTRUCTOR_RATE_CENTS,
 } from "@/lib/utils";
+import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
-
-const RATE_CENTS = INSTRUCTOR_RATE_CENTS;
 
 type GroupBy = "instructor" | "location";
 
@@ -34,6 +32,8 @@ export default async function InstructorPayPage({
   searchParams: { month?: string; saved?: string; view?: string; id?: string };
 }) {
   await requireAdmin();
+  // Pay per class held, from Settings.
+  const RATE_CENTS = (await getSettings()).instructorRateCents;
 
   const now = new Date();
   const todayKey = studioDateKey(now);
@@ -247,6 +247,7 @@ export default async function InstructorPayPage({
               ))}
             </div>
             <InstructorPayCard
+              rateCents={RATE_CENTS}
               instructorId={activeRow.instructor.id}
               name={activeRow.instructor.name}
               sessions={activeRow.sessions}
@@ -259,6 +260,7 @@ export default async function InstructorPayPage({
               returnTo={buildUrl(cleanSearchParams, {})}
             />
             <InstructorHistory
+              rateCents={RATE_CENTS}
               name={activeRow.instructor.name}
               history={history}
               lifetimeTotalCents={lifetimeTotalCents}
@@ -302,6 +304,7 @@ export default async function InstructorPayPage({
                 </div>
                 {active.entries.map(({ instructor, sessions: mySessions, completedCount, totalCents, payout }) => (
                   <InstructorPayCard
+              rateCents={RATE_CENTS}
                     key={instructor.id}
                     instructorId={instructor.id}
                     name={instructor.name}
@@ -324,6 +327,7 @@ export default async function InstructorPayPage({
 }
 
 function InstructorPayCard({
+  rateCents,
   instructorId,
   name,
   sessions,
@@ -335,6 +339,7 @@ function InstructorPayCard({
   showLocation,
   returnTo,
 }: {
+  rateCents: number;
   instructorId: number;
   name: string;
   sessions: {
@@ -382,7 +387,7 @@ function InstructorPayCard({
               ) : s.startsAt >= now ? (
                 <span className="badge bg-blush/60 text-ink/50">Upcoming</span>
               ) : (
-                <span className="text-xs text-ink/40">{formatMoney(RATE_CENTS)}</span>
+                <span className="text-xs text-ink/40">{formatMoney(rateCents)}</span>
               )}
             </span>
           </li>
@@ -411,6 +416,7 @@ function InstructorPayCard({
 }
 
 function InstructorHistory({
+  rateCents,
   name,
   history,
   lifetimeTotalCents,
@@ -419,6 +425,7 @@ function InstructorHistory({
   returnTo,
   currentMonthKey,
 }: {
+  rateCents: number;
   name: string;
   history: {
     monthKey: string;
@@ -519,7 +526,7 @@ function InstructorHistory({
                       {s.canceled ? (
                         <span className="badge bg-blush text-magenta-deep">Canceled</span>
                       ) : (
-                        <span className="text-xs text-ink/40">{formatMoney(RATE_CENTS)}</span>
+                        <span className="text-xs text-ink/40">{formatMoney(rateCents)}</span>
                       )}
                     </span>
                   </li>

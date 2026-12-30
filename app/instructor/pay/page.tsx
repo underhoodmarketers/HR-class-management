@@ -3,8 +3,9 @@ import { and, eq, gte, inArray, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { classSessions, instructorPayouts, users } from "@/db/schema";
 import { requireInstructor } from "@/lib/guards";
-import { fromStudioTime, studioDateKey, shiftMonthKey, formatMoney, monthLabel, INSTRUCTOR_RATE_CENTS } from "@/lib/utils";
+import { fromStudioTime, studioDateKey, shiftMonthKey, formatMoney, monthLabel } from "@/lib/utils";
 import InstructorPayMonthDetail, { type MonthRow } from "@/components/InstructorPayMonthDetail";
+import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export default async function InstructorPayPage({
   searchParams: { month?: string };
 }) {
   const session = await requireInstructor();
+  const rateCents = (await getSettings()).instructorRateCents;
   const profile = await db.query.users.findFirst({ where: eq(users.id, session.userId) });
   if (!profile) return null;
 
@@ -68,7 +70,7 @@ export default async function InstructorPayPage({
         monthKey,
         sessions: sessionsThisMonth,
         completedCount,
-        totalCents: completedCount * INSTRUCTOR_RATE_CENTS,
+        totalCents: completedCount * rateCents,
         payoutStatus: (payoutByMonth.get(monthKey)?.status as "due" | "paid" | undefined) ?? "due",
       };
     })
@@ -110,7 +112,7 @@ export default async function InstructorPayPage({
             ))}
           </div>
 
-          {active ? <InstructorPayMonthDetail month={active} now={now} /> : null}
+          {active ? <InstructorPayMonthDetail month={active} now={now} rateCents={rateCents} /> : null}
         </>
       )}
     </div>

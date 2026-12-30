@@ -1,12 +1,12 @@
 import { isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { locations } from "@/db/schema";
-import { createPackage, togglePackage } from "@/app/actions/admin";
-import { formatMoney } from "@/lib/utils";
+import { createPackage, togglePackage, togglePackageDropIn } from "@/app/actions/admin";
+import { formatMoney, CURRENCY } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export default async function PackagesPage() {
+export default async function PackagesPage({ searchParams }: { searchParams: { error?: string } }) {
   const [studios, pkgs] = await Promise.all([
     db.select().from(locations).where(isNull(locations.archivedAt)),
     db.query.packages.findMany({
@@ -20,9 +20,15 @@ export default async function PackagesPage() {
       <div>
         <h1 className="font-display text-3xl font-600">Packages</h1>
         <p className="text-sm text-ink/50">
-          Memberships and class packs customers can buy. Payment runs through Stripe Checkout.
+          Memberships and class packs customers can buy. Customers pay with the options on the Payments page.
         </p>
       </div>
+
+      {searchParams.error === "drop_in_shape" ? (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Only a 1-class package without autopay can be a Drop-In.
+        </div>
+      ) : null}
 
       <div className="grid gap-8 lg:grid-cols-[380px_1fr]">
         <div className="card h-fit p-6">
@@ -38,7 +44,7 @@ export default async function PackagesPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="label">Price (USD)</label>
+                <label className="label">Price ({CURRENCY})</label>
                 <input type="number" name="price" step="0.01" min="0" className="input" placeholder="99" required />
               </div>
               <div>
@@ -46,6 +52,16 @@ export default async function PackagesPage() {
                 <input type="number" name="durationDays" defaultValue={30} min={1} className="input" />
               </div>
             </div>
+            <label className="flex items-start gap-2 rounded-xl border border-ink/10 p-3 text-sm">
+              <input type="checkbox" name="isDropIn" className="mt-0.5 h-4 w-4 accent-magenta" />
+              <span>
+                Single-class Drop-In
+                <span className="block text-xs text-ink/50">
+                  One class the customer picks when buying. Can be shared with friends and earns referral rewards.
+                  Credits and autopay below are ignored.
+                </span>
+              </span>
+            </label>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="unlimited" className="h-4 w-4 accent-magenta" />
               Unlimited classes for the duration
@@ -59,7 +75,7 @@ export default async function PackagesPage() {
                 Autopay (optional) — leave blank for one-time only
               </div>
               <div>
-                <label className="label">Autopay price (USD)</label>
+                <label className="label">Autopay price</label>
                 <input type="number" name="recurringPrice" step="0.01" min="0" className="input" placeholder="56" />
               </div>
               <div>
@@ -96,6 +112,7 @@ export default async function PackagesPage() {
                 <div>
                   <p className="font-600">
                     {p.name}
+                    {p.isDropIn ? <span className="badge ml-2 bg-blush text-magenta-deep">Drop-In</span> : null}
                     {!p.active ? <span className="badge ml-2 bg-ink/10 text-ink/50">Hidden</span> : null}
                   </p>
                   <p className="text-sm text-ink/50">
@@ -110,12 +127,22 @@ export default async function PackagesPage() {
                       : "All studios"}
                   </p>
                 </div>
-                <form action={togglePackage}>
-                  <input type="hidden" name="id" value={p.id} />
-                  <button className="btn-ghost px-4 py-2 text-xs">
-                    {p.active ? "Hide" : "Show"}
-                  </button>
-                </form>
+                <div className="flex shrink-0 flex-col items-end gap-1.5">
+                  <form action={togglePackage}>
+                    <input type="hidden" name="id" value={p.id} />
+                    <button className="btn-ghost px-4 py-2 text-xs">
+                      {p.active ? "Hide" : "Show"}
+                    </button>
+                  </form>
+                  {p.isDropIn || (p.credits === 1 && !p.recurringPriceCents) ? (
+                    <form action={togglePackageDropIn}>
+                      <input type="hidden" name="id" value={p.id} />
+                      <button className="rounded-full px-3 py-1 text-xs text-ink/50 hover:bg-ink/5">
+                        {p.isDropIn ? "Not a Drop-In" : "Make Drop-In"}
+                      </button>
+                    </form>
+                  ) : null}
+                </div>
               </div>
             ))
           )}

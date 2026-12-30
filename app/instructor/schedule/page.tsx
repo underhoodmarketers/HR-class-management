@@ -13,11 +13,11 @@ import {
   parseMonthKey,
   shiftMonthKey,
   monthLabel,
-  DROP_IN_PACKAGE_NAME,
 } from "@/lib/utils";
 import InstructorBookForm from "@/components/InstructorBookForm";
 import { partnerLabel } from "@/lib/partners";
 import InstructorRoster from "@/components/InstructorRoster";
+import { enabledPartners } from "@/lib/partnerSettings";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +29,7 @@ export default async function InstructorSchedulePage({
   searchParams: { month?: string; day?: string };
 }) {
   const session = await requireInstructor();
+  const partnersOn: string[] = await enabledPartners();
 
   const [myLocations, myCoSessions] = await Promise.all([
     db.query.instructorLocations.findMany({
@@ -96,7 +97,7 @@ export default async function InstructorSchedulePage({
       db.query.memberships.findMany({
         where: and(eq(memberships.status, "active"), gt(memberships.endsAt, now)),
         columns: { userId: true, creditsRemaining: true, startsAt: true, endsAt: true },
-        with: { package: { columns: { name: true } } },
+        with: { package: { columns: { name: true, isDropIn: true } } },
         orderBy: [desc(memberships.endsAt)],
       }),
       db.query.classSessions.findFirst({
@@ -121,10 +122,10 @@ export default async function InstructorSchedulePage({
   const customerById = new Map(customers.map((c) => [c.id, c]));
   const creditInfoFor = (userId: number, classStartsAt: Date) => {
     const covering = (membershipsByUser.get(userId) ?? []).find((m) => {
-      const isDropIn = m.package.name === DROP_IN_PACKAGE_NAME;
+      const isDropIn = m.package.isDropIn;
       return classStartsAt >= m.startsAt && (!isDropIn || classStartsAt <= m.endsAt);
     });
-    const isDropIn = covering?.package.name === DROP_IN_PACKAGE_NAME;
+    const isDropIn = covering?.package.isDropIn;
     const makeupCredits = customerById.get(userId)?.makeupCredits ?? 0;
     const hasRegularCredit = covering
       ? covering.creditsRemaining === null || covering.creditsRemaining > 0
@@ -135,7 +136,9 @@ export default async function InstructorSchedulePage({
       hasRegularCredit,
       hasMakeupCredit,
       makeupCredits,
-      partnerLabel: partnerLabel(customerById.get(userId)?.partnerPlatform),
+      partnerLabel: partnersOn.includes(customerById.get(userId)?.partnerPlatform ?? "")
+        ? partnerLabel(customerById.get(userId)?.partnerPlatform)
+        : null,
     };
   };
 

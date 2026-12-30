@@ -5,7 +5,7 @@ import { classSessions, locations, users } from "@/db/schema";
 import { requireUser } from "@/lib/guards";
 import { getActiveMembership } from "@/lib/queries";
 import { getHeldSeatCounts } from "@/lib/dropInClasses";
-import { DROP_IN_PACKAGE_NAME, formatDay } from "@/lib/utils";
+import { formatDay } from "@/lib/utils";
 import PortalScheduleList from "@/components/PortalScheduleList";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +71,7 @@ export default async function SchedulePage({
   // A Drop-In is a standalone single class — it never draws from the
   // makeup pool, so while it's the active package, makeup credits (even
   // if banked) aren't offered as a way to book.
-  const isDropIn = active?.membership.package.name === DROP_IN_PACKAGE_NAME;
+  const isDropIn = active?.membership.package.isDropIn;
   const makeupCredits = profile?.makeupCredits ?? 0;
   const hasRegularCredit = active
     ? active.membership.creditsRemaining === null || active.membership.creditsRemaining > 0

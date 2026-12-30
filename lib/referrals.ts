@@ -5,7 +5,7 @@ import { bookings, classSessions, memberships, packages, referrals, signupAttemp
 import { normalizePhone } from "./contact";
 import { logAudit, logError } from "./logging";
 import { sendSingleEmail, studioSender } from "./email";
-import { DROP_IN_PACKAGE_NAME, formatDay, fromStudioTime, studioDateKey } from "./utils";
+import { formatDay, fromStudioTime, studioDateKey } from "./utils";
 
 // Repeated guessing of a referrer's last 4 digits is capped per buyer
 // (reusing the signup-attempts table, keyed by buyer rather than IP).
@@ -161,7 +161,7 @@ async function grantReferralReward(referrerUserId: number): Promise<RewardOutcom
     .where(
       and(
         eq(memberships.userId, referrerUserId),
-        ne(packages.name, DROP_IN_PACKAGE_NAME),
+        eq(packages.isDropIn, false),
         or(and(eq(memberships.status, "active"), gt(memberships.endsAt, now)), eq(memberships.status, "frozen"))
       )
     )

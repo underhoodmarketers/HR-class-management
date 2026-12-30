@@ -9,6 +9,7 @@ import { getClientIp, hashPassword } from "@/lib/auth";
 import { CONTACT_ERROR_MESSAGES, formatPhone, isValidEmail, isValidName, isValidPhone } from "@/lib/contact";
 import { PARTNER_PLATFORMS, isPartnerPlatform } from "@/lib/partners";
 import { logAudit } from "@/lib/logging";
+import { isEnabledPartner } from "@/lib/partnerSettings";
 
 const SIGNUP_RATE_LIMIT = 3;
 const SIGNUP_RATE_WINDOW_MS = 15 * 60 * 1000;
@@ -78,6 +79,7 @@ export async function registerPartnerAction(
   if (locationIds.length === 0) return { ok: false, error: "Choose the studio you'll attend." };
   const data = parsed.data;
   const platform = data.platform as keyof typeof PARTNER_PLATFORMS;
+  if (!(await isEnabledPartner(platform))) return { ok: false, error: "That platform isn't accepted here." };
   const platformLabel = PARTNER_PLATFORMS[platform];
   const email = data.email.toLowerCase().trim();
 

@@ -31,7 +31,6 @@ import { requireAdmin } from "@/lib/guards";
 import { hashPassword } from "@/lib/auth";
 import { bookDropInClass, getHeldSeatCounts } from "@/lib/dropInClasses";
 import { contactErrorCode, formatPhone } from "@/lib/contact";
-import { isPartnerPlatform } from "@/lib/partners";
 import { createPendingReferral } from "@/lib/referrals";
 import {
   getActiveMembership,
@@ -52,12 +51,13 @@ import {
   studioWeekday,
   studioClock,
   withStudioClock,
-  DROP_IN_PACKAGE_NAME,
 } from "@/lib/utils";
 import { randomUUID } from "crypto";
 import { stripe, stripeConfigured } from "@/lib/stripe";
 import { sendPackagePurchaseEmail, sendBulkEmail, sendSingleEmail, studioSender } from "@/lib/email";
 import { logAudit, logError } from "@/lib/logging";
+import { isEnabledPartner } from "@/lib/partnerSettings";
+import { CURRENCY } from "@/lib/utils";
 
 /**
  * Returns credits to members holding active bookings on the given sessions,
@@ -480,7 +480,7 @@ export async function adminBookClass(formData: FormData) {
       where: and(eq(users.id, userId), eq(users.role, "customer")),
       columns: { partnerPlatform: true },
     });
-    if (!partnerUser || !isPartnerPlatform(partnerUser.partnerPlatform)) return;
+    if (!partnerUser || !(await isEnabledPartner(partnerUser.partnerPlatform))) return;
     await db.insert(bookings).values({
       userId,
       sessionId,
@@ -506,7 +506,7 @@ export async function adminBookClass(formData: FormData) {
 
   const membershipId = active.membership.id;
   // A Drop-In is a standalone single class — never draws from the makeup pool.
-  const isDropIn = active.membership.package.name === DROP_IN_PACKAGE_NAME;
+  const isDropIn = active.membership.package.isDropIn;
   // ...and only covers a class inside its own window (see bookClass).
   if (isDropIn && classSession.startsAt > active.membership.endsAt) return;
   const user = await db.query.users.findFirst({
@@ -880,13 +880,15 @@ export async function createPackage(formData: FormData) {
   const name = String(formData.get("name") || "").trim();
   const description = String(formData.get("description") || "") || null;
   const priceCents = Math.round(Number(formData.get("price") || 0) * 100);
-  const unlimited = formData.get("unlimited") === "on";
-  const credits = unlimited ? null : Number(formData.get("credits") || 0) || null;
+  // A Drop-In is always one class, bought for a specific date, never autopay.
+  const isDropIn = formData.get("isDropIn") === "on";
+  const unlimited = !isDropIn && formData.get("unlimited") === "on";
+  const credits = isDropIn ? 1 : unlimited ? null : Number(formData.get("credits") || 0) || null;
   const durationDays = Number(formData.get("durationDays") || 30);
   const locationIds = formData.getAll("locationIds").map((v) => Number(v));
 
   // Autopay is optional: both fields must be set together, or neither.
-  const recurringPrice = Number(formData.get("recurringPrice") || 0);
+  const recurringPrice = isDropIn ? 0 : Number(formData.get("recurringPrice") || 0);
   const billingWeeks = Number(formData.get("billingWeeks") || 0);
   const recurringPriceCents = recurringPrice > 0 && billingWeeks > 0 ? Math.round(recurringPrice * 100) : null;
 
@@ -898,6 +900,7 @@ export async function createPackage(formData: FormData) {
       name,
       description,
       priceCents,
+      isDropIn,
       credits,
       durationDays,
       recurringPriceCents,
@@ -910,7 +913,23 @@ export async function createPackage(formData: FormData) {
       .insert(packageLocations)
       .values(locationIds.map((locationId) => ({ packageId: pkg.id, locationId })));
   }
-  await logAudit({ actorId: admin.userId, actorName: admin.name, action: "create_package", targetType: "package", targetId: pkg.id, details: { name, priceCents } });
+  await logAudit({ actorId: admin.userId, actorName: admin.name, action: "create_package", targetType: "package", targetId: pkg.id, details: { name, priceCents, isDropIn } });
+  revalidatePath("/admin/packages");
+  revalidatePath("/portal/packages");
+}
+
+/** Marks an existing package as the single-class Drop-In, or unmarks it. */
+export async function togglePackageDropIn(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = Number(formData.get("id"));
+  const pkg = id ? await db.query.packages.findFirst({ where: eq(packages.id, id) }) : null;
+  if (!pkg) return;
+  // Only a one-class, non-autopay package can work as a Drop-In.
+  if (!pkg.isDropIn && (pkg.credits !== 1 || pkg.recurringPriceCents !== null)) {
+    redirect("/admin/packages?error=drop_in_shape");
+  }
+  await db.update(packages).set({ isDropIn: !pkg.isDropIn }).where(eq(packages.id, id));
+  await logAudit({ actorId: admin.userId, actorName: admin.name, action: pkg.isDropIn ? "unmark_drop_in" : "mark_drop_in", targetType: "package", targetId: id, details: { name: pkg.name } });
   revalidatePath("/admin/packages");
   revalidatePath("/portal/packages");
 }
@@ -993,7 +1012,7 @@ export async function createPromoCode(formData: FormData) {
     const coupon = await stripe.coupons.create({
       ...(discountType === "percent"
         ? { percent_off: percentOff }
-        : { amount_off: Math.round(amountOff * 100), currency: "usd" }),
+        : { amount_off: Math.round(amountOff * 100), currency: CURRENCY.toLowerCase() }),
       duration,
       ...(duration === "repeating" ? { duration_in_months: durationMonths } : {}),
       name: code,
@@ -1411,7 +1430,7 @@ async function createTrialCreditCode(
   try {
     const coupon = await stripe.coupons.create({
       amount_off: amountOffCents,
-      currency: "usd",
+      currency: CURRENCY.toLowerCase(),
       duration: "once",
       name: `Trial credit (membership #${membershipId})`,
     });
@@ -1442,7 +1461,7 @@ async function createTrialCreditCode(
   // Good toward any real package — not another Drop-In, which would just
   // give them another free trial instead of converting them.
   const eligiblePackages = await db.query.packages.findMany({
-    where: and(eq(packages.active, true), ne(packages.name, DROP_IN_PACKAGE_NAME)),
+    where: and(eq(packages.active, true), eq(packages.isDropIn, false)),
     columns: { id: true },
   });
   if (eligiblePackages.length > 0) {
@@ -1494,7 +1513,7 @@ export async function issueTrialCreditCode(formData: FormData) {
     where: and(eq(memberships.id, membershipId), eq(memberships.userId, customerId)),
     with: { package: true },
   });
-  if (!membership || membership.package.name !== "Drop-In (1 Class)" || membership.trialCreditCode) {
+  if (!membership || membership.package.isDropIn === false || membership.trialCreditCode) {
     redirect(`/admin/customers/${customerId}`);
   }
 
@@ -1744,7 +1763,7 @@ export async function approveZellePayment(formData: FormData) {
   const { startsAt, endsAt } = await computeMembershipWindow(
     request.userId,
     request.package.durationDays,
-    request.package.name,
+    request.package.isDropIn,
     requestedStartsAt,
     requestedSlots,
     request.package.credits
@@ -1773,7 +1792,7 @@ export async function approveZellePayment(formData: FormData) {
     .where(eq(zellePayments.id, id));
 
   // A referral confirmed when they submitted now waits on this Drop-In.
-  if (request.referrerUserId && request.package.name === DROP_IN_PACKAGE_NAME) {
+  if (request.referrerUserId && request.package.isDropIn) {
     await createPendingReferral({
       referrerUserId: request.referrerUserId,
       referredUserId: request.userId,
@@ -1784,7 +1803,7 @@ export async function approveZellePayment(formData: FormData) {
   // A Drop-In's class was picked (and its seat held) when the customer
   // submitted — approving the payment turns that hold into the booking.
   let bookedSessionId: number | null = null;
-  if (request.sessionId && request.package.name === DROP_IN_PACKAGE_NAME) {
+  if (request.sessionId && request.package.isDropIn) {
     const booked = await bookDropInClass({
       userId: request.userId,
       membershipId: membership.id,

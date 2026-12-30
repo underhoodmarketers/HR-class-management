@@ -7,7 +7,6 @@ import { bookings, classSessions, memberships, users } from "@/db/schema";
 import { requireUser } from "@/lib/guards";
 import { getActiveMembership, closeDropInForClass, reopenDropIns } from "@/lib/queries";
 import { getHeldSeatCounts } from "@/lib/dropInClasses";
-import { DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 
 export async function bookClass(formData: FormData) {
   const session = await requireUser();
@@ -29,7 +28,7 @@ export async function bookClass(formData: FormData) {
   if (classSession.startsAt < membership.startsAt) return;
   // A Drop-In covers one class inside its own window (30 days, or a promo
   // code's class window like a trial week) — not any class after it ends.
-  if (membership.package.name === DROP_IN_PACKAGE_NAME && classSession.startsAt > membership.endsAt) return;
+  if (membership.package.isDropIn && classSession.startsAt > membership.endsAt) return;
 
   // Location must be allowed by the package (empty list = all studios).
   if (allowedLocationIds.length && !allowedLocationIds.includes(classSession.locationId)) {
@@ -67,7 +66,7 @@ export async function bookClass(formData: FormData) {
   // draw from the package's own credits first, falling back to the
   // never-expiring makeup pool only once those run out. When both are
   // available, the customer can explicitly choose which to use.
-  const isDropIn = membership.package.name === DROP_IN_PACKAGE_NAME;
+  const isDropIn = membership.package.isDropIn;
   const user = await db.query.users.findFirst({
     where: eq(users.id, session.userId),
     columns: { makeupCredits: true },

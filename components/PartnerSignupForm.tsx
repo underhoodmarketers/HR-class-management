@@ -10,7 +10,10 @@ export function PartnerSignupForm({
   waiverTitle,
   waiverBody,
   studios,
+  platforms,
 }: {
+  /** Partner platforms the school has switched on. */
+  platforms: string[];
   waiverTitle: string;
   waiverBody: string;
   studios: { id: number; name: string }[];
@@ -44,12 +47,14 @@ export function PartnerSignupForm({
       <div>
         <label className="label">I book through</label>
         <div className="grid grid-cols-2 gap-2">
-          {(Object.entries(PARTNER_PLATFORMS) as [string, string][]).map(([value, label]) => (
+          {(Object.entries(PARTNER_PLATFORMS) as [string, string][])
+            .filter(([value]) => platforms.includes(value))
+            .map(([value, label]) => (
             <label
               key={value}
               className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-ink/10 px-3 py-2.5 text-sm font-600 text-ink/70 has-[:checked]:border-magenta has-[:checked]:bg-blush has-[:checked]:text-magenta-deep"
             >
-              <input type="radio" name="platform" value={value} required className="accent-magenta" />
+              <input type="radio" name="platform" value={value} required defaultChecked={platforms.length === 1} className="accent-magenta" />
               {label}
             </label>
           ))}

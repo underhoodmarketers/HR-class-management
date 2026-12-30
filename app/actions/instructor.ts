@@ -9,9 +9,8 @@ import { requireInstructor } from "@/lib/guards";
 import { getActiveMembership, closeDropInForClass } from "@/lib/queries";
 import { getHeldSeatCounts } from "@/lib/dropInClasses";
 import { sendBulkEmail, sendSingleEmail } from "@/lib/email";
-import { DROP_IN_PACKAGE_NAME } from "@/lib/utils";
 import { contactErrorCode, formatPhone } from "@/lib/contact";
-import { isPartnerPlatform } from "@/lib/partners";
+import { isEnabledPartner } from "@/lib/partnerSettings";
 
 /**
  * Books a customer into a class from the instructor portal — e.g. a walk-in
@@ -54,7 +53,7 @@ export async function instructorBookClass(formData: FormData) {
       where: and(eq(users.id, userId), eq(users.role, "customer")),
       columns: { partnerPlatform: true },
     });
-    if (!partnerUser || !isPartnerPlatform(partnerUser.partnerPlatform)) return;
+    if (!partnerUser || !(await isEnabledPartner(partnerUser.partnerPlatform))) return;
     await db.insert(bookings).values({
       userId,
       sessionId,
@@ -76,7 +75,7 @@ export async function instructorBookClass(formData: FormData) {
   if (classSession.startsAt < active.membership.startsAt) return;
 
   const membershipId = active.membership.id;
-  const isDropIn = active.membership.package.name === DROP_IN_PACKAGE_NAME;
+  const isDropIn = active.membership.package.isDropIn;
   if (isDropIn && classSession.startsAt > active.membership.endsAt) return;
   const user = await db.query.users.findFirst({
     where: eq(users.id, userId),

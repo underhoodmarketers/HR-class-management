@@ -1,4 +1,4 @@
-import { formatDay, formatTime, formatMoney, monthLabel, INSTRUCTOR_RATE_CENTS } from "@/lib/utils";
+import { formatDay, formatTime, formatMoney, monthLabel } from "@/lib/utils";
 
 type SessionRow = {
   id: number;
@@ -16,7 +16,16 @@ export type MonthRow = {
   payoutStatus: "due" | "paid";
 };
 
-export default function InstructorPayMonthDetail({ month, now }: { month: MonthRow; now: Date }) {
+export default function InstructorPayMonthDetail({
+  month,
+  now,
+  rateCents,
+}: {
+  month: MonthRow;
+  now: Date;
+  /** Pay per class held, from Settings. */
+  rateCents: number;
+}) {
   const { monthKey, sessions, completedCount, totalCents, payoutStatus } = month;
   return (
     <div className="card overflow-hidden">
@@ -53,7 +62,7 @@ export default function InstructorPayMonthDetail({ month, now }: { month: MonthR
                   <span className="badge bg-blush/60 text-ink/50">Upcoming</span>
                 ) : (
                   <span className="badge bg-emerald-100 text-emerald-700">
-                    Completed · {formatMoney(INSTRUCTOR_RATE_CENTS)}
+                    Completed · {formatMoney(rateCents)}
                   </span>
                 )}
               </span>

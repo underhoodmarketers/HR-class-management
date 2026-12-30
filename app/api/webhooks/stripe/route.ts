@@ -7,7 +7,7 @@ import { memberships, packages, promoCodes, promoCodeRedemptions, users, dropInI
 import { stripe } from "@/lib/stripe";
 import { rolloverUnusedCredits, applyOwedCredits, computeMembershipWindow, type AttendanceSlot } from "@/lib/queries";
 import { sendPackagePurchaseEmail, sendDropInInviteEmail } from "@/lib/email";
-import { fromStudioTime, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
+import { fromStudioTime } from "@/lib/utils";
 import { promoClassWindowBounds } from "@/lib/promoCodes";
 import { bookDropInClass } from "@/lib/dropInClasses";
 import { createPendingReferral } from "@/lib/referrals";
@@ -140,7 +140,7 @@ export async function POST(req: NextRequest) {
           let { startsAt, endsAt } = await computeMembershipWindow(
             userId,
             pkg.durationDays,
-            pkg.name,
+            pkg.isDropIn,
             requestedStartDate,
             slots,
             pkg.credits
@@ -151,7 +151,7 @@ export async function POST(req: NextRequest) {
           // membership runs exactly for it instead of the usual 30 days.
           const checkoutPromoCodeId = Number(checkout.metadata?.promoCodeId);
           let promoClassWindow = false;
-          if (checkoutPromoCodeId && pkg.name === DROP_IN_PACKAGE_NAME) {
+          if (checkoutPromoCodeId && pkg.isDropIn) {
             const promo = await db.query.promoCodes.findFirst({
               where: eq(promoCodes.id, checkoutPromoCodeId),
               columns: { classWindowStart: true, classWindowEnd: true },
@@ -209,13 +209,13 @@ export async function POST(req: NextRequest) {
             // A referral confirmed at checkout waits on this Drop-In: the
             // referrer earns a free class once this person attends.
             const referrerUserId = Number(checkout.metadata?.referrerUserId) || null;
-            if (referrerUserId && pkg.name === DROP_IN_PACKAGE_NAME) {
+            if (referrerUserId && pkg.isDropIn) {
               await createPendingReferral({ referrerUserId, referredUserId: userId, membershipId });
             }
 
             // A Drop-In is bought for one specific class — book it now, as
             // part of the payment, so the buyer leaves checkout booked.
-            if (dropInSessionId && pkg.name === DROP_IN_PACKAGE_NAME) {
+            if (dropInSessionId && pkg.isDropIn) {
               const booked = await bookDropInClass({ userId, membershipId, sessionId: dropInSessionId });
               if (!booked) {
                 await logError({
@@ -274,7 +274,7 @@ export async function POST(req: NextRequest) {
             where: eq(packages.id, packageId),
           });
           if (pkg) {
-            const { startsAt, endsAt } = await computeMembershipWindow(userId, pkg.durationDays, pkg.name);
+            const { startsAt, endsAt } = await computeMembershipWindow(userId, pkg.durationDays, pkg.isDropIn);
             await rolloverUnusedCredits(userId);
             const creditsRemaining = await applyOwedCredits(userId, pkg.credits);
             await db.insert(memberships).values({

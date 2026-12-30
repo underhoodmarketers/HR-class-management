@@ -33,6 +33,11 @@ export const studioSettings = pgTable("studio_settings", {
   // Display name on outgoing emails, and where customer replies go.
   emailFromName: varchar("email_from_name", { length: 160 }),
   replyToEmail: varchar("reply_to_email", { length: 255 }),
+  // Instructor pay per class held, in cents (used by the pay reports).
+  instructorRateCents: integer("instructor_rate_cents").notNull().default(2500),
+  // Partner platforms whose members can register and be checked in.
+  classpassEnabled: boolean("classpass_enabled").notNull().default(false),
+  gympassEnabled: boolean("gympass_enabled").notNull().default(false),
   // Card payments through the school's own Stripe account (keys in env).
   // Off = no card buttons at all; customers use the manual methods below.
   cardPaymentsEnabled: boolean("card_payments_enabled").notNull().default(true),
@@ -172,6 +177,10 @@ export const packages = pgTable("packages", {
   name: varchar("name", { length: 160 }).notNull(),
   description: text("description"),
   priceCents: integer("price_cents").notNull(),
+  // A single-class trial: bought for one specific class picked at checkout,
+  // can be split with friends, closes once its class is attended, and earns
+  // referral rewards. Whatever the school names it.
+  isDropIn: boolean("is_drop_in").notNull().default(false),
   // credits = number of classes included; null = unlimited for the duration
   credits: integer("credits"),
   durationDays: integer("duration_days").notNull().default(30),

@@ -2,7 +2,6 @@ import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { locations } from "@/db/schema";
-import { DROP_IN_PACKAGE_NAME } from "./utils";
 
 export type StudioSpots = {
   locationId: number;
@@ -58,7 +57,7 @@ async function getActiveMemberRows() {
             SELECT 1 FROM memberships m
             JOIN packages p ON p.id = m.package_id
             WHERE m.user_id = u.id
-              AND p.name <> ${DROP_IN_PACKAGE_NAME}
+              AND NOT p.is_drop_in
               AND ((m.status = 'active' AND m.ends_at > now()) OR m.status = 'frozen')
           )
       )`,

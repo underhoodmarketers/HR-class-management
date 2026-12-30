@@ -8,7 +8,7 @@ import { classSessions, memberships, packages, users, userLocations, locations }
 import { requireUser } from "@/lib/guards";
 import { stripe, stripeConfigured } from "@/lib/stripe";
 import { getPaymentOptions } from "@/lib/payments";
-import { stripeFeeCents, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
+import { stripeFeeCents } from "@/lib/utils";
 import { resolvePromoCode, promoClassWindowBounds } from "@/lib/promoCodes";
 import { listDropInClassOptions, validateDropInClass, type DropInClassOption } from "@/lib/dropInClasses";
 import { validateFriendGroup, formatPhone } from "@/lib/friendInvite";
@@ -21,6 +21,7 @@ import {
   resolveStartDate,
   type AttendanceSlot,
 } from "@/lib/queries";
+import { CURRENCY } from "@/lib/utils";
 
 const MIN_CANCEL_NOTICE_SECONDS = 28 * 24 * 60 * 60; // 4 weeks
 const MAX_DROP_IN_QUANTITY = 6;
@@ -219,7 +220,7 @@ export async function createEmbeddedCheckout(
   // Buying more than one and splitting with friends is only meaningful for
   // the Drop-In package — for everything else, ignore/clamp quantity so a
   // tampered client request can't multiply a subscription or credit pack.
-  const isDropIn = pkg.name === DROP_IN_PACKAGE_NAME && billingType === "one_time";
+  const isDropIn = pkg.isDropIn && billingType === "one_time";
   if (!isDropIn) {
     quantity = 1;
     friends = [];
@@ -333,7 +334,7 @@ export async function createEmbeddedCheckout(
             {
               quantity: 1,
               price_data: {
-                currency: "usd",
+                currency: CURRENCY.toLowerCase(),
                 unit_amount: pkg.recurringPriceCents!,
                 recurring: { interval: "week", interval_count: pkg.billingWeeks! },
                 product_data: {
@@ -347,7 +348,7 @@ export async function createEmbeddedCheckout(
                   {
                     quantity: 1,
                     price_data: {
-                      currency: "usd",
+                      currency: CURRENCY.toLowerCase(),
                       unit_amount: stripeFeeCents(pkg.recurringPriceCents!),
                       recurring: { interval: "week" as const, interval_count: pkg.billingWeeks! },
                       product_data: { name: "Card processing fee" },
@@ -370,7 +371,7 @@ export async function createEmbeddedCheckout(
             {
               quantity,
               price_data: {
-                currency: "usd",
+                currency: CURRENCY.toLowerCase(),
                 unit_amount: pkg.priceCents,
                 product_data: {
                   name: pkg.name,
@@ -383,7 +384,7 @@ export async function createEmbeddedCheckout(
                   {
                     quantity: 1,
                     price_data: {
-                      currency: "usd",
+                      currency: CURRENCY.toLowerCase(),
                       unit_amount: stripeFeeCents(pkg.priceCents * quantity),
                       product_data: { name: "Card processing fee" },
                     },

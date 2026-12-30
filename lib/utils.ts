@@ -2,26 +2,24 @@ export function cn(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(" ");
 }
 
+/**
+ * Set once per school's copy of the app (Vercel environment variables), not
+ * in admin Settings: every stored class time and price is read through
+ * these, so changing them later would silently shift them all.
+ *   NEXT_PUBLIC_STUDIO_TZ   IANA time zone, e.g. "America/New_York"
+ *   NEXT_PUBLIC_CURRENCY    ISO code, e.g. "USD", "CAD", "GBP"
+ *   NEXT_PUBLIC_LOCALE      number/date format, e.g. "en-US", "en-GB"
+ */
+export const CURRENCY = (process.env.NEXT_PUBLIC_CURRENCY || "USD").toUpperCase();
+export const LOCALE = process.env.NEXT_PUBLIC_LOCALE || "en-US";
+
 export function formatMoney(cents: number) {
-  return (cents / 100).toLocaleString("en-US", {
+  return (cents / 100).toLocaleString(LOCALE, {
     style: "currency",
-    currency: "USD",
+    currency: CURRENCY,
     minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
   });
 }
-
-// Flat rate per completed class — matches the studio's actual pay practice
-// (verified against a full year of manual payroll records). Bump this if
-// that ever changes; per-instructor rates would need a schema field. Shared
-// between the Instructor Pay report and the per-location revenue/expense
-// report, so instructor cost is computed identically (and only once) in
-// both places.
-export const INSTRUCTOR_RATE_CENTS = 2500;
-
-// A Drop-In is a standalone single class, good for its own duration window —
-// it never contributes to or draws from the makeup credit pool. Matched by
-// name since packages have no dedicated "type" field.
-export const DROP_IN_PACKAGE_NAME = "Drop-In (1 Class)";
 
 // Stripe's standard US card rate.
 const STRIPE_PERCENT = 0.029;
@@ -38,11 +36,12 @@ export function stripeFeeCents(baseCents: number): number {
 }
 
 /**
- * All classes happen in Texas. Servers run in UTC, so every date shown to a
- * human — and every wall-clock time typed in by one — must be interpreted in
- * the studio's timezone, never the server's.
+ * The school's time zone (see CURRENCY above for how it's set). Servers run
+ * in UTC, so every date shown to a human — and every wall-clock time typed
+ * in by one — must be interpreted in the studio's timezone, never the
+ * server's.
  */
-export const STUDIO_TZ = "America/Chicago";
+export const STUDIO_TZ = process.env.NEXT_PUBLIC_STUDIO_TZ || "America/Chicago";
 
 /** Wall-clock parts of an instant, as seen in the studio's timezone. */
 function studioParts(d: Date) {

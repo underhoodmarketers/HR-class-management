@@ -133,7 +133,7 @@ export default async function CustomerDetail({
 
   // Most recent Drop-In (trial) membership, if any, and its class booking —
   // drives the "give a trial credit code" prompt below.
-  const trialMembership = customer.memberships.find((m) => m.package.name === "Drop-In (1 Class)") ?? null;
+  const trialMembership = customer.memberships.find((m) => m.package.isDropIn) ?? null;
   const trialBooking = trialMembership
     ? allBookings.find((b) => b.membershipId === trialMembership.id && b.status === "booked")
     : null;

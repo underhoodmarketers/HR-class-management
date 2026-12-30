@@ -85,6 +85,7 @@ async function main() {
     .values({
       name: "Drop-In (1 Class)",
       description: "Try a single class.",
+      isDropIn: true,
       priceCents: 2000,
       credits: 1,
       durationDays: 30,

@@ -3,11 +3,12 @@ import { notFound } from "next/navigation";
 import { and, count, desc, eq, gt, gte } from "drizzle-orm";
 import { db } from "@/db";
 import { classSessions, memberships, users } from "@/db/schema";
-import { formatDay, formatTime, studioDateKey, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
+import { formatDay, formatTime, studioDateKey } from "@/lib/utils";
 import AddCustomerToClass from "@/components/AddCustomerToClass";
 import SessionRosterTabs from "@/components/SessionRosterTabs";
 import { getHeldSeatCounts } from "@/lib/dropInClasses";
 import { partnerLabel } from "@/lib/partners";
+import { enabledPartners } from "@/lib/partnerSettings";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export default async function SessionDetailPage({
 }) {
   const sessionId = Number(params.id);
   if (!sessionId) notFound();
+  const partnersOn: string[] = await enabledPartners();
 
   const now = new Date();
 
@@ -39,7 +41,7 @@ export default async function SessionDetailPage({
     db.query.memberships.findMany({
       where: and(eq(memberships.status, "active"), gt(memberships.endsAt, now)),
       columns: { userId: true, creditsRemaining: true, startsAt: true, endsAt: true },
-      with: { package: { columns: { name: true } } },
+      with: { package: { columns: { name: true, isDropIn: true } } },
       orderBy: [desc(memberships.endsAt)],
     }),
   ]);
@@ -52,14 +54,14 @@ export default async function SessionDetailPage({
   // for a class inside its own window.
   const activeByUser = new Map<number, { creditsRemaining: number | null; isDropIn: boolean }>();
   for (const m of activeMembershipRows) {
-    const isDropIn = m.package.name === DROP_IN_PACKAGE_NAME;
+    const isDropIn = m.package.isDropIn;
     const coversClass =
       session.startsAt >= m.startsAt && (!isDropIn || session.startsAt <= m.endsAt);
     if (!coversClass) continue;
     if (!activeByUser.has(m.userId)) {
       activeByUser.set(m.userId, {
         creditsRemaining: m.creditsRemaining,
-        isDropIn: m.package.name === DROP_IN_PACKAGE_NAME,
+        isDropIn: m.package.isDropIn,
       });
     }
   }
@@ -202,7 +204,7 @@ export default async function SessionDetailPage({
                 hasRegularCredit: info?.hasRegularCredit ?? false,
                 hasMakeupCredit: info?.hasMakeupCredit ?? false,
                 makeupCredits: info?.makeupCredits ?? 0,
-                partnerLabel: partnerLabel(c.partnerPlatform),
+                partnerLabel: partnersOn.includes(c.partnerPlatform ?? "") ? partnerLabel(c.partnerPlatform) : null,
                 alreadyBooked: alreadyBookedUserIds.has(c.id),
               };
             })}

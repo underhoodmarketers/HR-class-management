@@ -5,7 +5,7 @@ import { memberships, users } from "@/db/schema";
 import { stripe, stripeConfigured } from "@/lib/stripe";
 import { getActiveMembership } from "@/lib/queries";
 import { sendMembershipReminderEmail, sendMembershipExpiredEmail } from "@/lib/email";
-import { fromStudioTime, addStudioDays, studioDateKey, formatDay, DROP_IN_PACKAGE_NAME } from "@/lib/utils";
+import { fromStudioTime, addStudioDays, studioDateKey, formatDay } from "@/lib/utils";
 import { logError } from "@/lib/logging";
 import { processReferralRewards } from "@/lib/referrals";
 
@@ -135,7 +135,7 @@ export async function GET(req: NextRequest) {
     // that moment, so a package that ran out on its own (like this one) would
     // otherwise never get swept.
     const hasLeftoverCredits =
-      m.package.name !== DROP_IN_PACKAGE_NAME && m.creditsRemaining !== null && m.creditsRemaining > 0;
+      !m.package.isDropIn && m.creditsRemaining !== null && m.creditsRemaining > 0;
     if (hasLeftoverCredits) {
       await db
         .update(users)

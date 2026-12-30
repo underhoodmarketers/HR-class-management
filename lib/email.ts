@@ -1,6 +1,7 @@
 import "server-only";
 import { Resend } from "resend";
 import { getSettings } from "./settings";
+import { formatMoney } from "./utils";
 
 /**
  * Who emails come from, per the school's settings. The sending address must
@@ -105,7 +106,7 @@ export async function sendPackagePurchaseEmail(
   }
   const { name, packageName, credits, priceCents, portalUrl } = details;
   const classesLine = credits === null ? "Unlimited classes" : `${credits} class${credits === 1 ? "" : "es"}`;
-  const amount = (priceCents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const amount = formatMoney(priceCents);
 
   const sender = await studioSender();
   await resend.emails.send({

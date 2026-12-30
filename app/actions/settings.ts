@@ -66,9 +66,17 @@ export async function saveSettingsAction(_prev: SettingsResult, formData: FormDa
   const scaleRaw = Number(formData.get("logoScale"));
   const logoScale = Number.isFinite(scaleRaw) ? Math.min(200, Math.max(50, Math.round(scaleRaw))) : 100;
 
+  const rate = Number(formData.get("instructorRate"));
+  if (!Number.isFinite(rate) || rate < 0 || rate > 10000) {
+    return { ok: false, error: "Instructor pay must be an amount between 0 and 10,000." };
+  }
+
   const values = {
     name,
     logoScale,
+    instructorRateCents: Math.round(rate * 100),
+    classpassEnabled: formData.get("classpassEnabled") === "on",
+    gympassEnabled: formData.get("gympassEnabled") === "on",
     tagline: clean(formData.get("tagline"), 200),
     logoDataUrl,
     brandColor: brandColor.toUpperCase(),

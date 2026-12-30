@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, gt, gte, lt, lte, desc, asc, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, packages, users, zellePayments, classSessions } from "@/db/schema";
-import { DROP_IN_PACKAGE_NAME, addStudioDays, studioWeekday, studioDateKey, fromStudioTime } from "./utils";
+import { addStudioDays, studioWeekday, studioDateKey, fromStudioTime, STUDIO_TZ } from "./utils";
 
 /**
  * The membership to book against: the currently-started one if there is
@@ -71,7 +71,7 @@ async function findCurrentRealMembership(userId: number) {
       lte(memberships.startsAt, now),
       gt(memberships.endsAt, now)
     ),
-    with: { package: { columns: { name: true } } },
+    with: { package: { columns: { name: true, isDropIn: true } } },
     orderBy: [desc(memberships.endsAt)],
   });
 }
@@ -153,14 +153,14 @@ export async function computeScheduleEndDate(
 export async function computeMembershipWindow(
   userId: number,
   durationDays: number,
-  packageName: string,
+  isDropIn: boolean,
   preferredStartsAt?: Date | null,
   slots?: AttendanceSlot[] | null,
   totalCredits?: number | null
 ): Promise<{ startsAt: Date; endsAt: Date }> {
   const now = new Date();
-  const current = packageName === DROP_IN_PACKAGE_NAME ? null : await findCurrentRealMembership(userId);
-  const queueStartsAt = current && current.package.name !== DROP_IN_PACKAGE_NAME ? current.endsAt : now;
+  const current = isDropIn ? null : await findCurrentRealMembership(userId);
+  const queueStartsAt = current && !current.package.isDropIn ? current.endsAt : now;
   const startsAt =
     preferredStartsAt && preferredStartsAt.getTime() > queueStartsAt.getTime()
       ? preferredStartsAt
@@ -254,7 +254,7 @@ export async function rolloverUnusedCredits(userId: number): Promise<void> {
       and(
         eq(memberships.userId, userId),
         gt(memberships.creditsRemaining, 0),
-        ne(packages.name, DROP_IN_PACKAGE_NAME),
+        eq(packages.isDropIn, false),
         current ? ne(memberships.id, current.id) : undefined
       )
     );
@@ -345,10 +345,10 @@ export async function getAmountPaidCents(membership: {
  * weekly schedule concept.
  */
 export async function resolveAttendanceSlots(
-  pkg: { name: string; locations: { locationId: number }[] },
+  pkg: { isDropIn: boolean; locations: { locationId: number }[] },
   rawSlots: AttendanceSlot[]
 ): Promise<AttendanceSlot[]> {
-  if (pkg.name === DROP_IN_PACKAGE_NAME || rawSlots.length === 0) return [];
+  if (pkg.isDropIn || rawSlots.length === 0) return [];
   const allowedLocationIds = pkg.locations.map((l) => l.locationId);
   const validated: AttendanceSlot[] = [];
   for (const slot of rawSlots) {
@@ -385,7 +385,7 @@ export async function closeDropInForClass(membershipId: number, classEndsAt: Dat
     .where(
       and(
         eq(memberships.id, membershipId),
-        sql`${memberships.packageId} IN (SELECT id FROM ${packages} WHERE ${packages.name} = ${DROP_IN_PACKAGE_NAME})`,
+        sql`${memberships.packageId} IN (SELECT id FROM ${packages} WHERE ${packages.isDropIn})`,
         // Several Drop-Ins kept by one buyer ("just me") share a membership
         // — only close it out once the last of them is used.
         sql`COALESCE(${memberships.creditsRemaining}, 0) <= 0`
@@ -410,7 +410,7 @@ export async function reopenDropIns(membershipIds: number[]): Promise<void> {
     SET status = 'active',
         ends_at = COALESCE(
           (
-            SELECT ((pc.class_window_end + time '23:59') AT TIME ZONE 'America/Chicago')
+            SELECT ((pc.class_window_end + time '23:59') AT TIME ZONE ${STUDIO_TZ})
             FROM promo_code_redemptions r
             JOIN promo_codes pc ON pc.id = r.promo_code_id
             WHERE r.membership_id = m.id AND pc.class_window_end IS NOT NULL
@@ -420,7 +420,7 @@ export async function reopenDropIns(membershipIds: number[]): Promise<void> {
         )
     FROM packages p
     WHERE p.id = m.package_id
-      AND p.name = ${DROP_IN_PACKAGE_NAME}
+      AND p.is_drop_in
       AND m.id IN (${sql.join(membershipIds.map((id) => sql`${id}`), sql`, `)})
   `);
 }
