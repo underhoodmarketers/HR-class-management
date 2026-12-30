@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, inArray, lt } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lt } from "drizzle-orm";
 import { db } from "@/db";
-import { bookings, classSessions, locationExpenses, locationRevenueHistory, locations, memberships, zellePayments } from "@/db/schema";
+import { bookings, classSessions, locationExpenses, locationRevenueHistory, locations, memberships, users, zellePayments } from "@/db/schema";
 import { fromStudioTime, studioDateKey, monthLabel } from "./utils";
 import { getSettings } from "./settings";
 
@@ -36,7 +36,18 @@ function splitEvenly(totalCents: number, n: number): number[] {
  */
 export async function getLocationLedgers() {
   const now = new Date();
-  const rateCents = (await getSettings()).instructorRateCents;
+  const defaultRateCents = (await getSettings()).instructorRateCents;
+  // Instructors with their own pay rate; everyone else gets the default.
+  const ownRates = new Map(
+    (
+      await db.query.users.findMany({
+        where: and(eq(users.role, "instructor"), isNotNull(users.payRateCents)),
+        columns: { id: true, payRateCents: true },
+      })
+    ).map((u) => [u.id, u.payRateCents!])
+  );
+  const rateForSession = (s: { assignedInstructorId: number | null }) =>
+    (s.assignedInstructorId !== null ? ownRates.get(s.assignedInstructorId) : undefined) ?? defaultRateCents;
 
   const [allLocations, sessions, expenses, revenueHistory, candidateMemberships, approvedZellePayments] = await Promise.all([
     db.select().from(locations),
@@ -182,16 +193,18 @@ export async function getLocationLedgers() {
       // Instructor pay, computed live from completed classes — one line per
       // month so a year of activity doesn't collapse into a single row.
       const classesByMonth = new Map<string, number>();
+      const payByMonth = new Map<string, number>();
       for (const s of sessions.filter((s) => s.locationId === location.id)) {
         const key = studioDateKey(s.startsAt).slice(0, 7);
         classesByMonth.set(key, (classesByMonth.get(key) ?? 0) + 1);
+        payByMonth.set(key, (payByMonth.get(key) ?? 0) + rateForSession(s));
       }
       for (const [monthKey, count] of classesByMonth) {
         ledger.push({
           date: fromStudioTime(`${monthKey}-01T12:00`),
           type: "Expense",
           description: `Instructor pay — ${monthLabel(monthKey)} (${count} class${count === 1 ? "" : "es"})`,
-          amountCents: -(count * rateCents),
+          amountCents: -(payByMonth.get(monthKey) ?? 0),
           category: "Instructor",
         });
       }

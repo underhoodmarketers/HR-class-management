@@ -1688,6 +1688,8 @@ export async function createInstructor(formData: FormData) {
     .getAll("locationIds")
     .map((v) => Number(v))
     .filter((n) => !Number.isNaN(n));
+  const payRate = parsePayRate(formData.get("payRate"));
+  if (payRate === "invalid") redirect("/admin/instructors?error=pay_rate");
 
   const invalid = name.length < 2 || !email.includes("@") || password.length < 8 || locationIds.length === 0;
   if (invalid) {
@@ -1711,6 +1713,7 @@ export async function createInstructor(formData: FormData) {
       name,
       phone: phone ? formatPhone(phone) : null,
       role: "instructor",
+      payRateCents: payRate,
     })
     .returning();
 
@@ -1722,6 +1725,41 @@ export async function createInstructor(formData: FormData) {
 
   revalidatePath("/admin/instructors");
   redirect("/admin/instructors?created=1");
+}
+
+/** "" → null (use the school default); a dollar amount → cents. */
+function parsePayRate(value: FormDataEntryValue | null): number | null | "invalid" {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0 || n > 10000) return "invalid";
+  return Math.round(n * 100);
+}
+
+/** Sets an instructor's own pay per class, or clears it back to the default. */
+export async function setInstructorPayRate(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = Number(formData.get("id"));
+  const payRate = parsePayRate(formData.get("payRate"));
+  if (!id) return;
+  if (payRate === "invalid") redirect("/admin/instructors?error=pay_rate");
+  const [updated] = await db
+    .update(users)
+    .set({ payRateCents: payRate })
+    .where(and(eq(users.id, id), eq(users.role, "instructor")))
+    .returning({ name: users.name });
+  if (!updated) return;
+  await logAudit({
+    actorId: admin.userId,
+    actorName: admin.name,
+    action: "set_instructor_pay_rate",
+    targetType: "instructor",
+    targetId: id,
+    details: { name: updated.name, payRateCents: payRate },
+  });
+  revalidatePath("/admin/instructors");
+  revalidatePath("/admin/instructor-pay");
+  redirect("/admin/instructors?rateSaved=1");
 }
 
 export async function deleteInstructor(formData: FormData) {

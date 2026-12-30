@@ -274,7 +274,7 @@ export default function SettingsForm({
       <section className="card space-y-4 p-6">
         <h2 className="font-display text-xl font-600">How your school runs</h2>
         <div>
-          <label className="label" htmlFor="instructorRate">Instructor pay per class ({currency})</label>
+          <label className="label" htmlFor="instructorRate">Default instructor pay per class ({currency})</label>
           <input
             id="instructorRate"
             name="instructorRate"
@@ -285,8 +285,8 @@ export default function SettingsForm({
             className="input w-40"
           />
           <p className="mt-1 text-xs text-ink/40">
-            Used by the instructor pay reports and finances. Pay is worked out from classes held, so a change also
-            applies to past months.
+            For instructors without their own rate. Set a different rate for one instructor on the Instructors page.
+            Pay is worked out from classes held, so a change also applies to past months.
           </p>
         </div>
         <div>

@@ -2,13 +2,16 @@ import Link from "next/link";
 import { eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { locations, users } from "@/db/schema";
-import { createInstructor, deleteInstructor } from "@/app/actions/admin";
+import { createInstructor, deleteInstructor, setInstructorPayRate } from "@/app/actions/admin";
+import { getSettings } from "@/lib/settings";
+import { formatMoney, CURRENCY } from "@/lib/utils";
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
 import { CONTACT_ERROR_MESSAGES, PHONE_INPUT_PATTERN, PHONE_INPUT_TITLE } from "@/lib/contact";
 
 export const dynamic = "force-dynamic";
 
 const errorMessages: Record<string, string> = {
+  pay_rate: "Pay per class must be an amount between 0 and 10,000, or blank for the school default.",
   ...CONTACT_ERROR_MESSAGES,
   invalid: "Fill in name, email, an 8+ character password, and at least one studio.",
   exists: "An account with that email already exists.",
@@ -17,8 +20,9 @@ const errorMessages: Record<string, string> = {
 export default async function InstructorsPage({
   searchParams,
 }: {
-  searchParams: { created?: string; deleted?: string; error?: string };
+  searchParams: { created?: string; deleted?: string; error?: string; rateSaved?: string };
 }) {
+  const defaultRateCents = (await getSettings()).instructorRateCents;
   const [studios, instructors] = await Promise.all([
     db.select().from(locations).where(isNull(locations.archivedAt)),
     db.query.users.findMany({
@@ -35,6 +39,8 @@ export default async function InstructorsPage({
       ? { tone: "ok" as const, text: "Instructor created." }
       : searchParams.deleted
       ? { tone: "ok" as const, text: "Instructor deleted." }
+      : searchParams.rateSaved
+      ? { tone: "ok" as const, text: "Pay rate saved." }
       : null;
 
   return (
@@ -111,6 +117,15 @@ export default async function InstructorsPage({
                   They&apos;ll only see customers and classes at the studios checked here.
                 </p>
               </div>
+              <div>
+                <label className="label">
+                  Pay per class ({CURRENCY}) <span className="font-400 normal-case text-ink/40">(optional)</span>
+                </label>
+                <input name="payRate" type="number" min={0} step="0.01" placeholder={(defaultRateCents / 100).toFixed(2)} className="input" />
+                <p className="mt-1 text-xs text-ink/40">
+                  Leave blank to use the school default ({formatMoney(defaultRateCents)}, set in Settings).
+                </p>
+              </div>
               <button className="btn-primary w-full">Create instructor</button>
             </form>
           )}
@@ -133,6 +148,26 @@ export default async function InstructorsPage({
                       ? i.instructorLocations.map((il) => il.location.name).join(", ")
                       : "No studios assigned"}
                   </p>
+                  <form action={setInstructorPayRate} className="mt-2 flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="id" value={i.id} />
+                    <label className="text-xs text-ink/50" htmlFor={`rate-${i.id}`}>
+                      Pay per class
+                    </label>
+                    <input
+                      id={`rate-${i.id}`}
+                      name="payRate"
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      defaultValue={i.payRateCents != null ? (i.payRateCents / 100).toFixed(2) : ""}
+                      placeholder={(defaultRateCents / 100).toFixed(2)}
+                      className="input w-24 px-2.5 py-1.5 text-xs"
+                    />
+                    <button className="rounded-full px-3 py-1 text-xs font-semibold text-magenta hover:bg-blush">Save</button>
+                    <span className="text-xs text-ink/40">
+                      {i.payRateCents != null ? "own rate" : `school default (${formatMoney(defaultRateCents)})`}
+                    </span>
+                  </form>
                 </div>
                 <ConfirmDeleteButton
                   id={i.id}

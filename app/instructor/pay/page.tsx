@@ -15,9 +15,10 @@ export default async function InstructorPayPage({
   searchParams: { month?: string };
 }) {
   const session = await requireInstructor();
-  const rateCents = (await getSettings()).instructorRateCents;
   const profile = await db.query.users.findFirst({ where: eq(users.id, session.userId) });
   if (!profile) return null;
+  // Their own rate if set, otherwise the school default.
+  const rateCents = profile.payRateCents ?? (await getSettings()).instructorRateCents;
 
   const now = new Date();
   const todayKey = studioDateKey(now);

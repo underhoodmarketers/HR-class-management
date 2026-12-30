@@ -95,6 +95,9 @@ export const users = pgTable("users", {
   // "classpass" | "gympass". They book through that platform (no package
   // here), and staff can check them in as a partner visit. Null otherwise.
   partnerPlatform: varchar("partner_platform", { length: 16 }),
+  // Instructors only: their own pay per class held, in cents. Null = the
+  // school's default (studioSettings.instructorRateCents).
+  payRateCents: integer("pay_rate_cents"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

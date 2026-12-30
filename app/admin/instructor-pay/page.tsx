@@ -67,6 +67,8 @@ export default async function InstructorPayPage({
   ]);
 
   const payoutByInstructor = new Map(payouts.map((p) => [p.instructorId, p]));
+  // An instructor's own rate overrides the school default.
+  const rateFor = (instructor: { payRateCents: number | null }) => instructor.payRateCents ?? RATE_CENTS;
 
   // A session belongs to an instructor if their account is directly
   // assigned, or — for older/manually-entered classes — the free-text
@@ -84,9 +86,10 @@ export default async function InstructorPayPage({
       // Only classes that have actually happened count toward pay — a
       // scheduled-but-not-yet-run class isn't "completed" yet.
       const completedCount = mySessions.filter((s) => !s.canceled && s.startsAt < now).length;
-      const totalCents = completedCount * RATE_CENTS;
+      const rateCents = rateFor(instructor);
+      const totalCents = completedCount * rateCents;
       const payout = payoutByInstructor.get(instructor.id);
-      return { instructor, sessions: mySessions, completedCount, totalCents, payout };
+      return { instructor, sessions: mySessions, completedCount, rateCents, totalCents, payout };
     })
     .filter((r) => r.sessions.length > 0);
 
@@ -151,7 +154,7 @@ export default async function InstructorPayPage({
         return {
           monthKey: mk,
           completedCount,
-          totalCents: completedCount * RATE_CENTS,
+          totalCents: completedCount * activeRow.rateCents,
           status: (payoutByMonth.get(mk)?.status === "paid" ? "paid" : "due") as "due" | "paid",
           comments: payoutByMonth.get(mk)?.comments ?? null,
           sessions: sorted,
@@ -181,7 +184,7 @@ export default async function InstructorPayPage({
           completedCount: r.sessions.filter((s) => !s.canceled && s.startsAt < now).length,
         }))
         .filter((r) => r.sessions.length > 0);
-      const locationTotalCents = entries.reduce((sum, e) => sum + e.completedCount * RATE_CENTS, 0);
+      const locationTotalCents = entries.reduce((sum, e) => sum + e.completedCount * e.rateCents, 0);
       return { location, entries, locationTotalCents };
     })
     .filter((g) => g.entries.length > 0);
@@ -247,7 +250,7 @@ export default async function InstructorPayPage({
               ))}
             </div>
             <InstructorPayCard
-              rateCents={RATE_CENTS}
+              rateCents={activeRow.rateCents}
               instructorId={activeRow.instructor.id}
               name={activeRow.instructor.name}
               sessions={activeRow.sessions}
@@ -260,7 +263,7 @@ export default async function InstructorPayPage({
               returnTo={buildUrl(cleanSearchParams, {})}
             />
             <InstructorHistory
-              rateCents={RATE_CENTS}
+              rateCents={activeRow.rateCents}
               name={activeRow.instructor.name}
               history={history}
               lifetimeTotalCents={lifetimeTotalCents}
@@ -302,9 +305,9 @@ export default async function InstructorPayPage({
                   <h3 className="font-display text-lg font-600">{active.location.name}</h3>
                   <p className="text-sm text-ink/50">{formatMoney(active.locationTotalCents)}</p>
                 </div>
-                {active.entries.map(({ instructor, sessions: mySessions, completedCount, totalCents, payout }) => (
+                {active.entries.map(({ instructor, sessions: mySessions, completedCount, rateCents, totalCents, payout }) => (
                   <InstructorPayCard
-              rateCents={RATE_CENTS}
+                    rateCents={rateCents}
                     key={instructor.id}
                     instructorId={instructor.id}
                     name={instructor.name}
