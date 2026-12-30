@@ -91,6 +91,27 @@ export default async function LocationFinancesPage({
     })
     .filter((r) => r.ledger.length > 0 || (carryIn.get(r.location.id)?.length ?? 0) > 0);
 
+  // What each headline figure is made of, shown on hover.
+  const yearRows = rows.flatMap((r) => r.ledger.map((row) => ({ ...row, studio: r.location.name })));
+  const countedRevenue = yearRows.filter((x) => x.type === "Revenue" && !x.carryOver);
+  const groupSum = <T,>(items: T[], key: (t: T) => string, cents: (t: T) => number) => {
+    const m = new Map<string, { cents: number; n: number }>();
+    for (const it of items) {
+      const k = key(it);
+      const cur = m.get(k) ?? { cents: 0, n: 0 };
+      m.set(k, { cents: cur.cents + cents(it), n: cur.n + 1 });
+    }
+    return [...m.entries()].sort((a, b) => b[1].cents - a[1].cents);
+  };
+  const revenueBySource = groupSum(countedRevenue, (x) => x.source ?? "Other", (x) => x.amountCents);
+  const revenueByStudio = rows.map((r) => [r.location.name, r.totalRevenueCents] as const).filter(([, c]) => c !== 0);
+  const expenseByCategory = groupSum(
+    yearRows.filter((x) => x.type === "Expense"),
+    (x) => x.category ?? "Other",
+    (x) => -x.amountCents
+  );
+  const carriedInManual = yearRows.filter((x) => x.carryOver).reduce((a, x) => a + x.amountCents, 0);
+
   const sumCarry = (m: Map<number, CarryOverRow[]>, loc?: number) =>
     [...m.entries()].filter(([l]) => loc === undefined || l === loc).flatMap(([, list]) => list).reduce((a, c) => a + c.valueCents, 0);
   const manualCarryIn = (loc?: number) =>
@@ -226,20 +247,62 @@ export default async function LocationFinancesPage({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="card p-5">
-          <p className="text-sm text-ink/50">Revenue {year}</p>
-          <p className="mt-1 font-display text-3xl font-600 text-magenta">{formatMoney(grandRevenue)}</p>
-        </div>
-        <div className="card p-5">
-          <p className="text-sm text-ink/50">Expenses {year}</p>
-          <p className="mt-1 font-display text-3xl font-600 text-magenta">{formatMoney(grandExpense)}</p>
-        </div>
-        <div className="card p-5">
-          <p className="text-sm text-ink/50">Net {year}</p>
-          <p className={`mt-1 font-display text-3xl font-600 ${grandRevenue - grandExpense < 0 ? "text-red-600" : "text-emerald-600"}`}>
-            {formatMoney(grandRevenue - grandExpense)}
-          </p>
-        </div>
+        <HoverCard
+          label={`Revenue ${year}`}
+          value={formatMoney(grandRevenue)}
+          valueClass="text-magenta"
+          sections={[
+            {
+              title: "By source",
+              lines: revenueBySource.map(([k, v]) => ({ label: k, cents: v.cents })),
+            },
+            { title: "By studio", lines: revenueByStudio.map(([k, c]) => ({ label: k, cents: c })) },
+            ...(carriedInManual > 0
+              ? [
+                  {
+                    title: "Not counted",
+                    lines: [{ label: `Carried in from ${year - 1}`, cents: carriedInManual, muted: true }],
+                  },
+                ]
+              : []),
+          ]}
+          totalLabel={`Revenue ${year}`}
+          totalCents={grandRevenue}
+          footnote="Card payments count at list price; Zelle and other manual payments at the amount approved."
+        />
+        <HoverCard
+          label={`Expenses ${year}`}
+          value={formatMoney(grandExpense)}
+          valueClass="text-magenta"
+          sections={[
+            {
+              title: "By category",
+              lines: expenseByCategory.map(([k, v]) => ({
+                label: k === "Instructor" ? "Instructor pay (from classes held)" : k,
+                cents: v.cents,
+              })),
+            },
+          ]}
+          totalLabel={`Expenses ${year}`}
+          totalCents={grandExpense}
+        />
+        <HoverCard
+          label={`Net ${year}`}
+          value={formatMoney(grandRevenue - grandExpense)}
+          valueClass={grandRevenue - grandExpense < 0 ? "text-red-600" : "text-emerald-600"}
+          sections={[
+            {
+              title: "Calculation",
+              lines: [
+                { label: `Revenue ${year}`, cents: grandRevenue },
+                { label: `− Expenses ${year}`, cents: -grandExpense },
+              ],
+            },
+          ]}
+          totalLabel={`Net ${year}`}
+          totalCents={grandRevenue - grandExpense}
+          alignRight
+        />
       </div>
 
       {carriedInTotal > 0 || carryingOutTotal > 0 ? (
@@ -604,5 +667,66 @@ function CarryPanel({ title, note, rows }: { title: string; note: string; rows: 
         </tbody>
       </table>
     </details>
+  );
+}
+
+type BreakdownLine = { label: string; cents: number; muted?: boolean };
+
+/** A headline figure that shows how it was calculated on hover (or tap). */
+function HoverCard({
+  label,
+  value,
+  valueClass,
+  sections,
+  totalLabel,
+  totalCents,
+  footnote,
+  alignRight = false,
+}: {
+  alignRight?: boolean;
+  label: string;
+  value: string;
+  valueClass: string;
+  sections: { title: string; lines: BreakdownLine[] }[];
+  totalLabel: string;
+  totalCents: number;
+  footnote?: string;
+}) {
+  return (
+    <div className="group relative card p-5 outline-none" tabIndex={0}>
+      <p className="flex items-center gap-1.5 text-sm text-ink/50">
+        {label}
+        <span className="text-xs text-ink/30" aria-hidden>ⓘ</span>
+      </p>
+      <p className={`mt-1 font-display text-3xl font-600 ${valueClass}`}>{value}</p>
+      <div className={`invisible absolute ${alignRight ? "right-0" : "left-0"} top-full z-30 mt-2 w-[22rem] max-w-[90vw] rounded-2xl border border-ink/10 bg-white p-4 text-sm opacity-0 shadow-card transition group-hover:visible group-hover:opacity-100 group-focus:visible group-focus:opacity-100`}>
+        {sections
+          .filter((sec) => sec.lines.length > 0)
+          .map((sec) => (
+            <div key={sec.title} className="mb-3">
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink/40">{sec.title}</p>
+              <ul className="space-y-0.5">
+                {sec.lines.map((l) => (
+                  <li key={l.label} className={`flex justify-between gap-4 ${l.muted ? "text-ink/40 line-through" : ""}`}>
+                    <span>{l.label}</span>
+                    <span className="whitespace-nowrap font-medium">
+                      {l.cents < 0 ? "−" : ""}
+                      {formatMoney(Math.abs(l.cents))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        <div className="flex justify-between gap-4 border-t border-ink/10 pt-2 font-600">
+          <span>= {totalLabel}</span>
+          <span>
+            {totalCents < 0 ? "−" : ""}
+            {formatMoney(Math.abs(totalCents))}
+          </span>
+        </div>
+        {footnote ? <p className="mt-2 text-xs text-ink/40">{footnote}</p> : null}
+      </div>
+    </div>
   );
 }

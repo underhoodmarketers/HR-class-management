@@ -16,7 +16,11 @@ export type LedgerRow = {
   category?: string; // present only on Expense rows — the manual category, or "Instructor" for live-computed pay
   sharedAcross?: number; // present only on a share of an expense split across several studios (e.g. insurance)
   carryOver?: boolean; // a manual entry paid in an earlier year — listed, not counted as revenue
+  source?: RevenueSource; // present only on Revenue rows
 };
+
+/** Where a revenue row's money came from, for the Finances breakdown. */
+export type RevenueSource = "Card payments" | "Zelle & other manual payments" | "Manual entries";
 
 /** One package's value still to be used after a year boundary. */
 export type CarryOverRow = {
@@ -152,6 +156,7 @@ export async function getLocationLedgers() {
           ),
           amountCents: r.amountCents,
           revenueId: r.id,
+          source: "Manual entries",
           ...(r.isCarryOver ? { carryOver: true } : {}),
         });
       }
@@ -168,6 +173,7 @@ export async function getLocationLedgers() {
             description: `${m.user.name} — ${m.package.name}`,
             amountCents: paidCents,
             customerId: m.userId,
+            source: m.stripeSessionId !== null ? "Card payments" : "Zelle & other manual payments",
           });
           continue;
         }
@@ -186,6 +192,7 @@ export async function getLocationLedgers() {
               : `${m.user.name} — ${m.package.name}`,
           amountCents: shares[idx],
           customerId: m.userId,
+          source: m.stripeSessionId !== null ? "Card payments" : "Zelle & other manual payments",
         });
       }
       for (const e of expenses.filter((e) => e.locationId === location.id)) {
