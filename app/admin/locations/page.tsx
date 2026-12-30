@@ -6,6 +6,7 @@ import {
   createClassType,
 } from "@/app/actions/admin";
 import StudioRow from "@/components/StudioRow";
+import ClassTypeRow from "@/components/ClassTypeRow";
 import { getActiveMemberCountsByLocation } from "@/lib/studioSpots";
 
 export const dynamic = "force-dynamic";
@@ -21,10 +22,12 @@ export default async function LocationsPage({
     removed?: string;
     past?: string;
     refunded?: string;
+    n?: string;
+    classTypeDeleted?: string;
   };
 }) {
   const now = new Date();
-  const [studios, types, futureCounts, pastCounts, futureBookingCounts] =
+  const [studios, types, futureCounts, pastCounts, futureBookingCounts, typeCounts] =
     await Promise.all([
       db.select().from(locations).where(isNull(locations.archivedAt)),
       db.select().from(classTypes),
@@ -49,6 +52,10 @@ export default async function LocationsPage({
           )
         )
         .groupBy(classSessions.locationId),
+      db
+        .select({ classTypeId: classSessions.classTypeId, total: count() })
+        .from(classSessions)
+        .groupBy(classSessions.classTypeId),
     ]);
 
   const futureByLocation = new Map(
@@ -67,6 +74,13 @@ export default async function LocationsPage({
       ? { tone: "error" as const, text: "A studio needs a name." }
       : searchParams.error === "cap_invalid"
       ? { tone: "error" as const, text: "Member cap must be a whole number of 1 or more (or blank)." }
+      : searchParams.error === "class_type_in_use"
+      ? {
+          tone: "error" as const,
+          text: `That class type is used by ${searchParams.n ?? "some"} class${searchParams.n === "1" ? "" : "es"} on the calendar, so it can't be deleted. You can rename it instead.`,
+        }
+      : searchParams.classTypeDeleted
+      ? { tone: "ok" as const, text: "Class type deleted." }
       : searchParams.saved
       ? { tone: "ok" as const, text: "Studio updated." }
       : searchParams.archived
@@ -151,7 +165,7 @@ export default async function LocationsPage({
           <div className="card p-6">
             <h2 className="mb-1 font-600">Add a class type</h2>
             <p className="mb-4 text-xs text-ink/50">A kind of class you teach, like Zumba or Ballet. You pick it when adding classes to the Calendar.</p>
-            <form action={createClassType} className="space-y-3">
+            <form key={types.length} action={createClassType} className="space-y-3">
               <div>
                 <label className="label">Name</label>
                 <input name="name" className="input" placeholder="e.g. Bollywood Zumba, Ballet, Hip Hop" required />
@@ -169,13 +183,11 @@ export default async function LocationsPage({
           </div>
           <div className="card divide-y divide-ink/5">
             {types.map((t) => (
-              <div key={t.id} className="flex items-center gap-3 p-4">
-                <span className="h-8 w-1.5 rounded-full" style={{ background: t.color }} />
-                <div>
-                  <p className="font-medium">{t.name}</p>
-                  <p className="text-xs text-ink/50">{t.description || "—"}</p>
-                </div>
-              </div>
+              <ClassTypeRow
+                key={t.id}
+                type={t}
+                classCount={typeCounts.find((c) => c.classTypeId === t.id)?.total ?? 0}
+              />
             ))}
             {types.length === 0 ? (
               <p className="p-4 text-sm text-ink/40">No class types yet.</p>

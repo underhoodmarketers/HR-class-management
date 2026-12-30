@@ -838,6 +838,42 @@ export async function createClassType(formData: FormData) {
   revalidatePath("/admin/locations");
 }
 
+export async function updateClassType(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = Number(formData.get("id"));
+  const name = String(formData.get("name") || "").trim().slice(0, 160);
+  const rawColor = String(formData.get("color") || "");
+  const color = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : "#C2185B";
+  const description = String(formData.get("description") || "").trim() || null;
+  if (!id || !name) return;
+  await db.update(classTypes).set({ name, color, description }).where(eq(classTypes.id, id));
+  await logAudit({ actorId: admin.userId, actorName: admin.name, action: "update_class_type", targetType: "class_type", targetId: id, details: { name, color } });
+  revalidatePath("/admin/locations");
+  revalidatePath("/admin/calendar");
+}
+
+/**
+ * Deletes a class type only when no class (past or upcoming) uses it.
+ * Deleting the row would cascade to every class of that type and all
+ * their bookings, so a type in use is never removed here.
+ */
+export async function deleteClassType(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = Number(formData.get("id"));
+  if (!id) return;
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(classSessions)
+    .where(eq(classSessions.classTypeId, id));
+  if (total > 0) redirect(`/admin/locations?error=class_type_in_use&n=${total}`);
+  const [removed] = await db.delete(classTypes).where(eq(classTypes.id, id)).returning({ name: classTypes.name });
+  if (removed) {
+    await logAudit({ actorId: admin.userId, actorName: admin.name, action: "delete_class_type", targetType: "class_type", targetId: id, details: { name: removed.name } });
+  }
+  revalidatePath("/admin/locations");
+  redirect("/admin/locations?classTypeDeleted=1");
+}
+
 // ---------- Packages ----------
 export async function createPackage(formData: FormData) {
   const admin = await requireAdmin();
