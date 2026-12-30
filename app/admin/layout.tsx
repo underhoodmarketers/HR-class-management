@@ -15,7 +15,7 @@ const nav = [
   { href: "/admin/promo-codes", label: "Promo codes" },
   { href: "/admin/zelle", label: "Payments" },
   { href: "/admin/leaderboard", label: "Leaderboard" },
-  { href: "/admin/locations", label: "Studios & classes" },
+  { href: "/admin/locations", label: "Studios & class types" },
   { href: "/admin/waiver", label: "Waiver" },
   { href: "/admin/location-finances", label: "Finances", newTab: true },
   { href: "/admin/settings", label: "Settings" },

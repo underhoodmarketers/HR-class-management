@@ -96,8 +96,8 @@ export default async function LocationsPage({
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="font-display text-3xl font-600">Studios &amp; classes</h1>
-        <p className="text-sm text-ink/50">Where you teach and what you teach.</p>
+        <h1 className="font-display text-3xl font-600">Studios &amp; class types</h1>
+        <p className="text-sm text-ink/50">Where you teach and what you teach. Schedule dates and times in the Calendar.</p>
       </div>
 
       {banner ? (
@@ -149,11 +149,12 @@ export default async function LocationsPage({
         {/* Class types */}
         <div className="space-y-4">
           <div className="card p-6">
-            <h2 className="mb-4 font-600">Add a class</h2>
+            <h2 className="mb-1 font-600">Add a class type</h2>
+            <p className="mb-4 text-xs text-ink/50">A kind of class you teach, like Zumba or Ballet. You pick it when adding classes to the Calendar.</p>
             <form action={createClassType} className="space-y-3">
               <div>
                 <label className="label">Name</label>
-                <input name="name" className="input" placeholder="Bollywood Zumba" required />
+                <input name="name" className="input" placeholder="e.g. Bollywood Zumba, Ballet, Hip Hop" required />
               </div>
               <div>
                 <label className="label">Description</label>
@@ -163,7 +164,7 @@ export default async function LocationsPage({
                 <label className="label">Color</label>
                 <input type="color" name="color" defaultValue="#C2185B" className="h-10 w-20 rounded-lg border border-ink/10" />
               </div>
-              <button className="btn-primary w-full">Add class</button>
+              <button className="btn-primary w-full">Add class type</button>
             </form>
           </div>
           <div className="card divide-y divide-ink/5">
@@ -177,7 +178,7 @@ export default async function LocationsPage({
               </div>
             ))}
             {types.length === 0 ? (
-              <p className="p-4 text-sm text-ink/40">No classes yet.</p>
+              <p className="p-4 text-sm text-ink/40">No class types yet.</p>
             ) : null}
           </div>
         </div>
