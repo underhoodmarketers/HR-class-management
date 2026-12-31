@@ -5,7 +5,7 @@ import Stripe from "stripe";
 import { db } from "@/db";
 import { memberships, packages, promoCodes, promoCodeRedemptions, users, dropInInvites } from "@/db/schema";
 import { stripe } from "@/lib/stripe";
-import { rolloverUnusedCredits, applyOwedCredits, computeMembershipWindow, type AttendanceSlot } from "@/lib/queries";
+import { rolloverUnusedCredits, applyOwedCredits, computeMembershipWindow, packageShareOfCharge, type AttendanceSlot } from "@/lib/queries";
 import { sendPackagePurchaseEmail, sendDropInInviteEmail } from "@/lib/email";
 import { fromStudioTime } from "@/lib/utils";
 import { promoClassWindowBounds } from "@/lib/promoCodes";
@@ -204,6 +204,7 @@ export async function POST(req: NextRequest) {
                 stripeSubscriptionId:
                   typeof checkout.subscription === "string" ? checkout.subscription : null,
                 billingType,
+                amountPaidCents: packageShareOfCharge(checkout.amount_total, checkout.amount_subtotal, pkg.priceCents * quantity),
               })
               .returning();
             membershipId = membership.id;
@@ -289,6 +290,7 @@ export async function POST(req: NextRequest) {
               stripeSessionId: invoice.id,
               stripeSubscriptionId: subscriptionId,
               billingType: "recurring",
+              amountPaidCents: packageShareOfCharge(invoice.total, invoice.subtotal, pkg.priceCents),
             });
             await notifyPurchase(userId, pkg);
           }

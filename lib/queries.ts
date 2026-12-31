@@ -316,16 +316,17 @@ export async function applyOwedCredits(
 /**
  * What a customer actually paid for a membership, in cents — the real
  * Zelle amount if that's how they paid (which can differ from the
- * package's list price), otherwise the package's list price as the best
- * available figure (a Stripe purchase's exact charged amount, net of any
- * promo code, isn't stored locally). Used by the trial-credit conversion so
+ * package's list price), the recorded card charge net of any promo code,
+ * or the package's list price for older rows that predate that record. Used by the trial-credit conversion so
  * the $-off code matches what actually came in rather than a fixed guess.
  */
 export async function getAmountPaidCents(membership: {
   id: number;
   billingType: string;
+  amountPaidCents?: number | null;
   package: { priceCents: number };
 }): Promise<number> {
+  if (membership.amountPaidCents != null) return membership.amountPaidCents;
   if (membership.billingType === "zelle") {
     const zellePayment = await db.query.zellePayments.findFirst({
       where: eq(zellePayments.membershipId, membership.id),
@@ -423,4 +424,17 @@ export async function reopenDropIns(membershipIds: number[]): Promise<void> {
       AND p.is_drop_in
       AND m.id IN (${sql.join(membershipIds.map((id) => sql`${id}`), sql`, `)})
   `);
+}
+
+/**
+ * The package's share of a Stripe charge: the total actually charged,
+ * minus the card processing fee line, pro-rated so a promo code that
+ * discounted both lines is handled too. `baseCents` is the package price
+ * (× quantity) before discounts; `subtotalCents` is every line before
+ * discounts. A 100%-off code gives 0.
+ */
+export function packageShareOfCharge(totalCents: number | null | undefined, subtotalCents: number | null | undefined, baseCents: number): number | null {
+  if (totalCents == null) return null;
+  if (!subtotalCents || subtotalCents <= 0) return Math.min(totalCents, baseCents);
+  return Math.min(Math.round((totalCents * baseCents) / subtotalCents), baseCents);
 }

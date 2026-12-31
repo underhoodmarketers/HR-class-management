@@ -1530,6 +1530,7 @@ export async function issueTrialCreditCode(formData: FormData) {
   }
 
   const amountOffCents = await getAmountPaidCents(membership);
+  if (amountOffCents <= 0) redirect(`/admin/customers/${customerId}?error=trial_free`);
   const code = await createTrialCreditCode(customerId, membershipId, amountOffCents);
 
   await logAudit({

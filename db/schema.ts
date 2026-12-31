@@ -278,6 +278,10 @@ export const memberships = pgTable("memberships", {
   stripeSessionId: varchar("stripe_session_id", { length: 255 }),
   stripeSubscriptionId: varchar("stripe_subscription_id", { length: 255 }),
   billingType: varchar("billing_type", { length: 16 }).notNull().default("one_time"), // one_time | recurring
+  // What the customer was actually charged for the package itself (cents),
+  // after any promo code and excluding the card processing fee. Null on
+  // older rows and manual entries — those fall back to the list price.
+  amountPaidCents: integer("amount_paid_cents"),
   // Set once an admin issues a $-off promo code converting this trial
   // (Drop-In) booking into credit toward a real package — null until then.
   trialCreditCode: varchar("trial_credit_code", { length: 50 }),

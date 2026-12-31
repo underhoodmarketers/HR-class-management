@@ -30,6 +30,7 @@ const errorMessages: Record<string, string> = {
   membership_invalid: "Fill in a package, valid dates, and non-negative credits.",
   stripe_not_configured: "Payments aren't set up, so a promo code can't be created.",
   trial_window_expired: "Their trial class was more than a week ago — the conversion window has passed.",
+  trial_free: "Their trial was free, so there is no amount to credit toward a package.",
   trial_code_failed: "Couldn't create the promo code in Stripe. Try again.",
 };
 
@@ -139,12 +140,6 @@ export default async function CustomerDetail({
     : null;
   const trialClassAt = trialBooking?.session.startsAt ?? null;
   const hoursSinceTrialClass = trialClassAt ? (now.getTime() - trialClassAt.getTime()) / (60 * 60 * 1000) : null;
-  const trialCreditEligible =
-    trialMembership !== null &&
-    !trialMembership.trialCreditCode &&
-    hoursSinceTrialClass !== null &&
-    hoursSinceTrialClass >= 0 &&
-    hoursSinceTrialClass <= 24 * 7;
   // Once a code has been issued, its exact value is locked in on the
   // membership row — use that instead of recomputing, so it can't drift
   // from what the actual Stripe coupon is worth if the package's price
@@ -152,6 +147,14 @@ export default async function CustomerDetail({
   const trialAmountPaidCents = trialMembership
     ? trialMembership.trialCreditAmountCents ?? (await getAmountPaidCents(trialMembership))
     : 0;
+  // A free trial (e.g. a 100%-off promo code) has nothing to credit.
+  const trialCreditEligible =
+    trialMembership !== null &&
+    !trialMembership.trialCreditCode &&
+    trialAmountPaidCents > 0 &&
+    hoursSinceTrialClass !== null &&
+    hoursSinceTrialClass >= 0 &&
+    hoursSinceTrialClass <= 24 * 7;
 
   const banner =
     searchParams.error && errorMessages[searchParams.error]
@@ -353,7 +356,7 @@ export default async function CustomerDetail({
                 <li key={m.id} className="flex items-center justify-between py-2">
                   <span>
                     {m.package.name}{" "}
-                    <span className="text-ink/40">({formatMoney(m.package.priceCents)})</span>{" "}
+                    <span className="text-ink/40">({formatMoney(m.amountPaidCents ?? m.package.priceCents)})</span>{" "}
                     <span className="text-ink/40">
                       {total === null ? `${used} used` : `(${used}/${total})`}
                     </span>

@@ -100,8 +100,8 @@ export async function getLocationLedgers() {
   // A Zelle payment can differ from the package's list price (a discount, a
   // partial/negotiated amount, etc.), and unlike Stripe that exact amount is
   // stored locally — use it instead of assuming list price. Stripe purchases
-  // still fall back to list price, since a promo-discounted Stripe charge
-  // isn't stored locally (see getAmountPaidCents).
+  // record their real charge (net of promo codes) in amountPaidCents; older
+  // rows without it fall back to list price (see getAmountPaidCents).
   const zelleAmountByMembershipId = new Map(
     approvedZellePayments
       .filter((z): z is typeof z & { membershipId: number } => z.membershipId !== null)
@@ -163,7 +163,7 @@ export async function getLocationLedgers() {
         });
       }
       for (const m of liveMemberships) {
-        const paidCents = m.billingType === "zelle" ? zelleAmountByMembershipId.get(m.id) ?? m.package.priceCents : m.package.priceCents;
+        const paidCents = m.amountPaidCents ?? (m.billingType === "zelle" ? zelleAmountByMembershipId.get(m.id) ?? m.package.priceCents : m.package.priceCents);
         // Classes starting in a later year count in that year (see revenueDate).
         const date = revenueDate(m, dropInClassStartByMembershipId.get(m.id));
         const paidNote = date === m.createdAt ? "" : ` (paid ${formatDay(m.createdAt)}, ${studioYear(m.createdAt)})`;
@@ -354,7 +354,7 @@ export async function getCarryOverInto(year: number): Promise<Map<number, CarryO
   const DAY = 86400000;
 
   for (const m of paid) {
-    const paidCents = m.billingType === "zelle" ? zelleById.get(m.id) ?? m.package.priceCents : m.package.priceCents;
+    const paidCents = m.amountPaidCents ?? (m.billingType === "zelle" ? zelleById.get(m.id) ?? m.package.priceCents : m.package.priceCents);
     // Packages whose classes start in the new year are counted as that
     // year's revenue already, so they aren't a carry-over.
     if (revenueDate(m, dropInStart.get(m.id)) >= boundary) continue;
