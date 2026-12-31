@@ -3,6 +3,16 @@ import { verifyToken, SESSION_COOKIE } from "./lib/jwt";
 
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+
+  // The Platform dashboard (all schools) has its own sign-in, checked on
+  // its pages; mark it so the root layout doesn't render a school around it.
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.delete("x-platform-area");
+  if (pathname === "/platform" || pathname.startsWith("/platform/")) {
+    requestHeaders.set("x-platform-area", "1");
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   const session = token ? await verifyToken(token) : null;
 
@@ -42,5 +52,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/portal/:path*", "/instructor/:path*"],
+  matcher: ["/admin/:path*", "/portal/:path*", "/instructor/:path*", "/platform", "/platform/:path*"],
 };

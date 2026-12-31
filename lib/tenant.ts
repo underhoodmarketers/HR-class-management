@@ -37,7 +37,8 @@ const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 // ---------- registry connection (never scoped to a school) ----------
 
 const globalForRegistry = globalThis as unknown as { registrySql?: ReturnType<typeof postgres> };
-function registrySql() {
+/** The registry connection (platform schema), for the Platform dashboard. Not scoped to a school. */
+export function registrySql() {
   if (!globalForRegistry.registrySql) {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL is not set.");
@@ -112,8 +113,10 @@ export async function allSchools(): Promise<School[]> {
 const schoolContext = new AsyncLocalStorage<School>();
 
 /** Runs `fn` as `school` — for daily jobs and scripts that aren't a web request. */
-export function runAsSchool<T>(school: School, fn: () => Promise<T>): Promise<T> {
-  return schoolContext.run(school, fn);
+export function runAsSchool<T>(school: School, fn: () => PromiseLike<T> | T): Promise<T> {
+  // Awaited inside the context: database queries are lazy (they run when
+  // awaited), so returning one unawaited would run it outside this school.
+  return schoolContext.run(school, async () => await fn());
 }
 
 /** The address this request was made on, lower-case, without a port. Null outside a request. */
@@ -167,6 +170,8 @@ function matchHost(schools: School[], host: string): School | null {
     const slug = process.env.DEV_SCHOOL_SLUG || "holistic-rhythm";
     return active.find((s) => s.slug === slug) ?? null;
   }
+  // A suspended school's own address must never show another school.
+  if (schools.some((s) => !s.active && s.domains.includes(host))) return null;
   // An unlisted subdomain of the platform's address is a mistyped school.
   if ([...platformHosts(), "localhost"].some((base) => host === base || host.endsWith(`.${base}`))) return null;
   // Any other address reaching this app (a Vercel alias, an old link) is
@@ -212,7 +217,9 @@ export const isHomeSchool = (s: Pick<School, "dbSchema">) => s.dbSchema === "pub
 /** The school's main web address, for links in emails and Stripe. */
 export function schoolBaseUrl(school: School): string {
   const host = requestHost();
-  if (host && !isPlatformHost(host) && (school.domains.includes(host) || isLocalHost(host) || host.endsWith(".localhost"))) {
+  // This request's own address, if it's this school's (keeps dev ports right).
+  const hostIsThisSchool = host !== null && cached !== null && matchHost(cached.schools, host)?.id === school.id;
+  if (host && !isPlatformHost(host) && hostIsThisSchool) {
     return `${isLocalHost(host) || host.endsWith(".localhost") ? "http" : "https"}://${host}${
       isLocalHost(host) || host.endsWith(".localhost") ? `:${process.env.PORT || 3000}` : ""
     }`;
@@ -220,7 +227,11 @@ export function schoolBaseUrl(school: School): string {
   if (isHomeSchool(school) && process.env.NEXT_PUBLIC_BASE_URL) return process.env.NEXT_PUBLIC_BASE_URL;
   if (school.domains[0]) return `https://${school.domains[0]}`;
   const base = platformHosts()[0];
-  return base ? `https://${school.slug}.${base}` : process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+  if (base) {
+    const local = base === "localhost" || base.endsWith(".localhost");
+    return local ? `http://${school.slug}.${base}:${process.env.PORT || 3000}` : `https://${school.slug}.${base}`;
+  }
+  return process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
 }
 
 /** Runs `fn` once per active school (daily jobs). Errors in one school don't stop the others. */

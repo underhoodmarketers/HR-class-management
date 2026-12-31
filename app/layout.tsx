@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import type { Metadata } from "next";
 import { Poppins, Fraunces } from "next/font/google";
 import "./globals.css";
@@ -20,6 +21,7 @@ const fraunces = Fraunces({
 });
 
 export async function generateMetadata(): Promise<Metadata> {
+  if (headers().get("x-platform-area") === "1") return { title: "Platform — all schools", robots: { index: false } };
   if (!(await currentSchoolOrNull())) return { title: process.env.PLATFORM_NAME || "Find your school" };
   const s = await getSettings();
   return {
@@ -34,6 +36,14 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // The Platform dashboard (all schools) isn't inside any one school.
+  if (headers().get("x-platform-area") === "1") {
+    return (
+      <html lang="en" className={`${poppins.variable} ${fraunces.variable}`}>
+        <body className="bg-[#f7f6f3] font-sans">{children}</body>
+      </html>
+    );
+  }
   const school = await currentSchoolOrNull();
   if (!school) return <NoSchool />;
   const s = await getSettings();
@@ -77,9 +87,9 @@ async function NoSchool() {
           <SchoolFinder schools={schools} appName={process.env.PLATFORM_NAME || "Find your school"} />
         ) : (
           <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 text-center">
-            <h1 className="font-display text-2xl font-600">School not found</h1>
+            <h1 className="font-display text-2xl font-600">School not available</h1>
             <p className="mt-2 text-sm text-ink/60">
-              There&apos;s no school at this address. Check the link your school sent you.
+              There&apos;s no active school at this address. Check the link your school sent you, or contact them.
             </p>
           </main>
         )}
