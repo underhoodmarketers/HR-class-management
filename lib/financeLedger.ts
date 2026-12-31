@@ -28,7 +28,7 @@ export type CarryOverRow = {
   customerId: number;
   customerName: string;
   packageName: string;
-  /** "3 classes left", "unlimited, 41 days left", "starts Jan 4". */
+  /** "3 of 12 classes left", "unlimited, 41 days left". */
   remaining: string;
   /** This studio's share of the unused value. */
   valueCents: number;
@@ -123,14 +123,16 @@ export async function getLocationLedgers() {
     dropInMembershipIds.length > 0
       ? await db.query.bookings.findMany({
           where: and(inArray(bookings.membershipId, dropInMembershipIds), eq(bookings.status, "booked")),
-          with: { session: { columns: { locationId: true } } },
+          with: { session: { columns: { locationId: true, startsAt: true } } },
           orderBy: [bookings.createdAt],
         })
       : [];
   const dropInLocationByMembershipId = new Map<number, number>();
+  const dropInClassStartByMembershipId = new Map<number, Date>();
   for (const b of dropInBookings) {
     if (b.membershipId !== null && !dropInLocationByMembershipId.has(b.membershipId)) {
       dropInLocationByMembershipId.set(b.membershipId, b.session.locationId);
+      dropInClassStartByMembershipId.set(b.membershipId, b.session.startsAt);
     }
   }
 
@@ -162,15 +164,18 @@ export async function getLocationLedgers() {
       }
       for (const m of liveMemberships) {
         const paidCents = m.billingType === "zelle" ? zelleAmountByMembershipId.get(m.id) ?? m.package.priceCents : m.package.priceCents;
+        // Classes starting in a later year count in that year (see revenueDate).
+        const date = revenueDate(m, dropInClassStartByMembershipId.get(m.id));
+        const paidNote = date === m.createdAt ? "" : ` (paid ${formatDay(m.createdAt)}, ${studioYear(m.createdAt)})`;
 
         const bookedLocationId =
           m.package.isDropIn ? dropInLocationByMembershipId.get(m.id) : undefined;
         if (bookedLocationId !== undefined) {
           if (bookedLocationId !== location.id) continue; // this Drop-In's class was booked at a different studio
           ledger.push({
-            date: m.createdAt,
+            date,
             type: "Revenue",
-            description: `${m.user.name} — ${m.package.name}`,
+            description: `${m.user.name} — ${m.package.name}${paidNote}`,
             amountCents: paidCents,
             customerId: m.userId,
             source: m.stripeSessionId !== null ? "Card payments" : "Zelle & other manual payments",
@@ -184,12 +189,12 @@ export async function getLocationLedgers() {
 
         const shares = splitEvenly(paidCents, locIds.length);
         ledger.push({
-          date: m.createdAt,
+          date,
           type: "Revenue",
           description:
-            locIds.length > 1
+            (locIds.length > 1
               ? `${m.user.name} — ${m.package.name} (split across ${locIds.length} studios)`
-              : `${m.user.name} — ${m.package.name}`,
+              : `${m.user.name} — ${m.package.name}`) + paidNote,
           amountCents: shares[idx],
           customerId: m.userId,
           source: m.stripeSessionId !== null ? "Card payments" : "Zelle & other manual payments",
@@ -251,6 +256,17 @@ export async function getLocationLedgers() {
   return rows;
 }
 
+/**
+ * The date a package's revenue counts on: its purchase date, unless its
+ * classes start in a later calendar year (e.g. bought in December for a
+ * January start) — then the start date, so it counts in that year. For a
+ * Drop-In, "start" is its booked class.
+ */
+export function revenueDate(m: { createdAt: Date; startsAt: Date }, dropInClassStart?: Date): Date {
+  const start = dropInClassStart ?? m.startsAt;
+  return studioYear(start) > studioYear(m.createdAt) ? start : m.createdAt;
+}
+
 /** Midnight on Jan 1 of a year, studio time. */
 export function yearStart(year: number): Date {
   return fromStudioTime(`${year}-01-01T00:00`);
@@ -262,9 +278,10 @@ export function studioYear(d: Date): number {
 }
 
 /**
- * Packages paid for before Jan 1 of `year` that still have classes (or, for
- * unlimited packages, days) left on that date — money received in the
- * previous year for classes taken in this one. Per studio, using the same
+ * Packages paid for and started before Jan 1 of `year` that still have
+ * classes (or, for unlimited packages, days) left on that date — money
+ * received in the previous year for classes taken in this one. (Packages
+ * starting on or after Jan 1 count as that year's revenue instead.) Per studio, using the same
  * paid amounts and studio split as the ledger. When the boundary is still
  * in the future this is a projection from today's bookings.
  */
@@ -313,13 +330,18 @@ export async function getCarryOverInto(year: number): Promise<Map<number, CarryO
 
   // A Drop-In belongs to the studio of its booked class.
   const dropInLoc = new Map<number, number>();
+  const dropInStart = new Map<number, Date>();
   const dropIns = paid.filter((m) => m.package.isDropIn).map((m) => m.id);
   if (dropIns.length > 0) {
     for (const b of await db.query.bookings.findMany({
       where: and(inArray(bookings.membershipId, dropIns), eq(bookings.status, "booked")),
-      with: { session: { columns: { locationId: true } } },
+      with: { session: { columns: { locationId: true, startsAt: true } } },
+      orderBy: [bookings.createdAt],
     })) {
-      if (b.membershipId !== null && !dropInLoc.has(b.membershipId)) dropInLoc.set(b.membershipId, b.session.locationId);
+      if (b.membershipId !== null && !dropInLoc.has(b.membershipId)) {
+        dropInLoc.set(b.membershipId, b.session.locationId);
+        dropInStart.set(b.membershipId, b.session.startsAt);
+      }
     }
   }
 
@@ -333,12 +355,12 @@ export async function getCarryOverInto(year: number): Promise<Map<number, CarryO
 
   for (const m of paid) {
     const paidCents = m.billingType === "zelle" ? zelleById.get(m.id) ?? m.package.priceCents : m.package.priceCents;
+    // Packages whose classes start in the new year are counted as that
+    // year's revenue already, so they aren't a carry-over.
+    if (revenueDate(m, dropInStart.get(m.id)) >= boundary) continue;
     let fraction: number;
     let remaining: string;
-    if (m.startsAt >= boundary) {
-      fraction = 1;
-      remaining = `starts ${formatDay(m.startsAt)}`;
-    } else if (m.package.credits !== null) {
+    if (m.package.credits !== null) {
       const left = (m.creditsRemaining ?? 0) + (bookedAfter.get(m.id) ?? 0);
       if (left <= 0) continue;
       fraction = Math.min(1, left / m.package.credits);
