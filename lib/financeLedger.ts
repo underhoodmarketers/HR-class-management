@@ -1,8 +1,8 @@
 import "server-only";
 import { and, count, eq, gt, gte, inArray, isNotNull, lt } from "drizzle-orm";
 import { db } from "@/db";
-import { bookings, classSessions, locationExpenses, locationRevenueHistory, locations, memberships, users, zellePayments } from "@/db/schema";
-import { fromStudioTime, studioDateKey, monthLabel, formatDay } from "./utils";
+import { bookings, classSessions, locationExpenses, locationRevenueHistory, locations, memberships, promoCodeRedemptions, users, zellePayments } from "@/db/schema";
+import { fromStudioTime, studioDateKey, monthLabel, formatDay, formatMoney } from "./utils";
 import { getSettings } from "./settings";
 
 export type LedgerRow = {
@@ -17,6 +17,7 @@ export type LedgerRow = {
   sharedAcross?: number; // present only on a share of an expense split across several studios (e.g. insurance)
   carryOver?: boolean; // a manual entry paid in an earlier year — listed, not counted as revenue
   source?: RevenueSource; // present only on Revenue rows
+  promo?: boolean; // bought with a promo code — kept in the list even when it came to $0
 };
 
 /** Where a revenue row's money came from, for the Finances breakdown. */
@@ -107,6 +108,16 @@ export async function getLocationLedgers() {
       .filter((z): z is typeof z & { membershipId: number } => z.membershipId !== null)
       .map((z) => [z.membershipId, z.amountCents])
   );
+  // Which promo code (if any) each membership was bought with, so the row
+  // can show it — and a 100%-off booking still appears, at $0.
+  const promoRedemptions = await db.query.promoCodeRedemptions.findMany({
+    where: isNotNull(promoCodeRedemptions.membershipId),
+    columns: { membershipId: true },
+    with: { promoCode: { columns: { code: true } } },
+  });
+  const promoCodeByMembershipId = new Map(
+    promoRedemptions.map((r) => [r.membershipId as number, r.promoCode.code])
+  );
   const liveMemberships = candidateMemberships.filter(
     (m) => m.stripeSessionId !== null || zelleApprovedMembershipIds.has(m.id)
   );
@@ -166,7 +177,15 @@ export async function getLocationLedgers() {
         const paidCents = m.amountPaidCents ?? (m.billingType === "zelle" ? zelleAmountByMembershipId.get(m.id) ?? m.package.priceCents : m.package.priceCents);
         // Classes starting in a later year count in that year (see revenueDate).
         const date = revenueDate(m, dropInClassStartByMembershipId.get(m.id));
-        const paidNote = date === m.createdAt ? "" : ` (paid ${formatDay(m.createdAt)}, ${studioYear(m.createdAt)})`;
+        const listCents = m.package.priceCents;
+        const promoCode = promoCodeByMembershipId.get(m.id);
+        const promoNote = promoCode
+          ? ` (code ${promoCode}: ${formatMoney(listCents)} → ${formatMoney(paidCents)})`
+          : m.amountPaidCents != null && m.amountPaidCents < listCents
+            ? ` (discounted: ${formatMoney(listCents)} → ${formatMoney(paidCents)})`
+            : "";
+        const promo = promoNote !== "" || undefined;
+        const paidNote = promoNote + (date === m.createdAt ? "" : ` (paid ${formatDay(m.createdAt)}, ${studioYear(m.createdAt)})`);
 
         const bookedLocationId =
           m.package.isDropIn ? dropInLocationByMembershipId.get(m.id) : undefined;
@@ -179,6 +198,7 @@ export async function getLocationLedgers() {
             amountCents: paidCents,
             customerId: m.userId,
             source: m.stripeSessionId !== null ? "Card payments" : "Zelle & other manual payments",
+            promo,
           });
           continue;
         }
@@ -198,6 +218,7 @@ export async function getLocationLedgers() {
           amountCents: shares[idx],
           customerId: m.userId,
           source: m.stripeSessionId !== null ? "Card payments" : "Zelle & other manual payments",
+          promo,
         });
       }
       for (const e of expenses.filter((e) => e.locationId === location.id)) {
@@ -236,10 +257,11 @@ export async function getLocationLedgers() {
         });
       }
 
-      // Drop $0 rows (trials, comps, unpaid marketplace signups) — not real
-      // studio revenue for this ledger. Actual ClassPass/Wellhub earnings
+      // Drop $0 rows (comps, unpaid marketplace signups) — not real studio
+      // revenue for this ledger — except promo-code bookings, which stay
+      // listed at what they actually paid. Actual ClassPass/Wellhub earnings
       // (non-zero, imported separately from their payout reports) still show.
-      const cleaned = ledger.filter((row) => row.amountCents !== 0);
+      const cleaned = ledger.filter((row) => row.amountCents !== 0 || row.promo);
       cleaned.sort((a, b) => a.date.getTime() - b.date.getTime());
 
       // Carry-over entries were income in an earlier year.
