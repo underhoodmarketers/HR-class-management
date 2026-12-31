@@ -89,7 +89,15 @@ export default async function LocationFinancesPage({
       const totalExpenseCents = -ledger.filter((x) => x.type === "Expense").reduce((a, x) => a + x.amountCents, 0);
       return { ...r, ledger, totalRevenueCents, totalExpenseCents, netCents: totalRevenueCents - totalExpenseCents };
     })
-    .filter((r) => r.ledger.length > 0 || (carryIn.get(r.location.id)?.length ?? 0) > 0);
+    // Every open studio gets a tab — even a brand-new one with nothing yet,
+    // so its first expense or revenue can be entered. Archived studios
+    // only appear for years they have entries in.
+    .filter(
+      (r) =>
+        r.ledger.length > 0 ||
+        (carryIn.get(r.location.id)?.length ?? 0) > 0 ||
+        activeStudios.some((s) => s.id === r.location.id)
+    );
 
   // What each headline figure is made of, shown on hover.
   const yearRows = rows.flatMap((r) => r.ledger.map((row) => ({ ...row, studio: r.location.name })));
