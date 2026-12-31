@@ -348,6 +348,10 @@ export const zellePayments = pgTable("zelle_payments", {
     .notNull()
     .references(() => packages.id),
   amountCents: integer("amount_cents").notNull(),
+  // What the customer says they sent (cents) — checked by the admin, who
+  // confirms the amount actually received on approval. Null on cash and
+  // on requests from before this was asked.
+  amountSentCents: integer("amount_sent_cents"),
   // Which manual method the customer chose; methodLabel is a snapshot so
   // history still reads right if the method is renamed or deleted. Null on
   // requests made before payment methods existed (those were Zelle).

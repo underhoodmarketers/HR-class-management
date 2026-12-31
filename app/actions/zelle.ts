@@ -24,8 +24,19 @@ export async function requestManualPayment(formData: FormData) {
     where: eq(paymentMethods.id, Number(formData.get("paymentMethodId")) || 0),
   });
   if (!method || !method.active) redirect("/portal/packages?error=method_unavailable");
-  if (method.askForReference && !confirmationNumber) {
+  const isCash = method.kind === "cash";
+  if ((method.askForReference || method.kind === "zelle") && !confirmationNumber) {
     redirect("/portal/packages?error=payment_reference_required");
+  }
+  // Sent-ahead methods (Zelle, Venmo…): the customer confirms they've
+  // already sent the money and says how much.
+  let amountSentCents: number | null = null;
+  if (!isCash) {
+    if (formData.get("sentConfirmed") !== "yes") redirect("/portal/packages?error=payment_not_sent");
+    amountSentCents = Math.round(Number(String(formData.get("amountSent") || "").replace(/[$,\s]/g, "")) * 100);
+    if (!Number.isFinite(amountSentCents) || amountSentCents <= 0 || amountSentCents > 10_000_00) {
+      redirect("/portal/packages?error=payment_amount_invalid");
+    }
   }
 
   const pkg = await db.query.packages.findFirst({
@@ -72,6 +83,7 @@ export async function requestManualPayment(formData: FormData) {
     userId: session.userId,
     packageId: pkg.id,
     amountCents: pkg.priceCents,
+    amountSentCents,
     paymentMethodId: method.id,
     methodLabel: method.label,
     confirmationNumber,

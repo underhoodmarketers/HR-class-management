@@ -15,7 +15,9 @@ export const dynamic = "force-dynamic";
 
 const errorMessages: Record<string, string> = {
   unavailable: "That package is no longer available.",
-  payment_reference_required: "Enter your payment reference to submit for review.",
+  payment_reference_required: "Enter your payment confirmation number to submit for review.",
+  payment_not_sent: "Please send the payment in your bank app first, then confirm you've sent it.",
+  payment_amount_invalid: "Enter the amount you sent, e.g. 59.00.",
   method_unavailable: "That payment option isn't available any more — please pick another.",
   drop_in_class_required: "Pick the class you'd like to attend for your Drop-In.",
   drop_in_class_unavailable: "That class just filled up or is no longer available — please pick another.",

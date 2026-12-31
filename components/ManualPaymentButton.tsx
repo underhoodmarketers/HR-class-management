@@ -45,6 +45,8 @@ export default function ManualPaymentButton({
   const referenceLabel = method.referenceLabel || `${label} reference`;
   const [open, setOpen] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [sentConfirmed, setSentConfirmed] = useState(false);
+  const askReference = method.askForReference || method.kind === "zelle";
   const [stage, setStage] = useState<"schedule" | "location" | "form">(isDropIn ? "location" : "schedule");
   const [dropInLocationId, setDropInLocationId] = useState<number | null>(null);
   const [dropInSessionId, setDropInSessionId] = useState<number | null>(null);
@@ -64,6 +66,7 @@ export default function ManualPaymentButton({
           setDropInLocationId(null);
           setDropInSessionId(null);
           setReferral(null);
+          setSentConfirmed(false);
           setOpen(true);
         }}
         className={className}
@@ -125,6 +128,15 @@ export default function ManualPaymentButton({
               </div>
             ) : (
               <>
+                {!isCash ? (
+                  <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                    <p className="font-600">Send the payment first</p>
+                    <p className="mt-0.5">
+                      Please open your bank app and {label} the amount below <span className="font-600">before</span>{" "}
+                      continuing. You&apos;ll need the confirmation number from your bank to finish.
+                    </p>
+                  </div>
+                ) : null}
                 <div className="mb-4 rounded-xl bg-blush/40 p-4 text-sm">
                   {isCash ? (
                     <p>
@@ -164,10 +176,51 @@ export default function ManualPaymentButton({
                       <input type="hidden" name="referralLast4" value={referral.last4} />
                     </>
                   ) : null}
-                  {method.askForReference ? (
+                  {!isCash ? (
+                    <>
+                      <label className="flex items-start gap-2 rounded-xl border border-ink/10 p-3 text-sm">
+                        <input
+                          type="checkbox"
+                          name="sentConfirmed"
+                          value="yes"
+                          checked={sentConfirmed}
+                          onChange={(e) => setSentConfirmed(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 accent-magenta"
+                          required
+                        />
+                        <span>
+                          Yes, I sent the money with {label}
+                          {recipient ? (
+                            <>
+                              {" "}to <span className="font-600">{recipient.split("\n")[0]}</span>
+                            </>
+                          ) : null}
+                          .
+                        </span>
+                      </label>
+                      <div>
+                        <label className="label">How much did you send?</label>
+                        <div className="relative">
+                          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/40">$</span>
+                          <input
+                            name="amountSent"
+                            inputMode="decimal"
+                            placeholder={(priceCents / 100).toFixed(2)}
+                            pattern="\$?\s*[0-9]+([.,][0-9]{1,2})?"
+                            title="The amount you sent, e.g. 59.00"
+                            className="input pl-7"
+                            required
+                          />
+                        </div>
+                      </div>
+                    </>
+                  ) : null}
+                  {askReference ? (
                   <div>
                     <div className="relative mb-1.5 flex items-center gap-1.5">
-                      <label className="label mb-0">{referenceLabel}</label>
+                      <label className="label mb-0">
+                        {method.kind === "zelle" && !method.referenceLabel ? "Zelle confirmation number" : referenceLabel}
+                      </label>
                       {method.kind === "zelle" ? (
                       <button
                         type="button"
@@ -218,7 +271,12 @@ export default function ManualPaymentButton({
                       ? "We'll activate your membership once you've paid at the studio."
                       : "We'll check this payment and activate your membership once it's confirmed."}
                   </p>
-                  <SubmitButton className="btn-primary w-full">{isCash ? "Reserve and pay at class" : "Submit for review"}</SubmitButton>
+                  <SubmitButton
+                    className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-40"
+                    disabled={!isCash && !sentConfirmed}
+                  >
+                    {isCash ? "Reserve and pay at class" : "Submit for review"}
+                  </SubmitButton>
                 </form>
               </>
             )}

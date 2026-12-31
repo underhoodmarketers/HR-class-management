@@ -1789,6 +1789,12 @@ export async function approveZellePayment(formData: FormData) {
   // Allow approving from "pending" or "rejected" (recovering from an
   // accidental reject) — just never re-grant on an already-approved one.
   if (!request || request.status === "approved") return;
+  // The admin confirms what actually arrived (prefilled with what the
+  // customer said they sent) — that's what Finances counts.
+  const receivedRaw = String(formData.get("amountReceived") ?? "").replace(/[$,\s]/g, "");
+  const receivedCents = receivedRaw === "" ? null : Math.round(Number(receivedRaw) * 100);
+  const amountCents =
+    receivedCents !== null && Number.isFinite(receivedCents) && receivedCents >= 0 ? receivedCents : request.amountCents;
 
   const requestedStartsAt = request.requestedStartDate
     ? fromStudioTime(`${request.requestedStartDate}T00:00`)
@@ -1827,7 +1833,7 @@ export async function approveZellePayment(formData: FormData) {
 
   await db
     .update(zellePayments)
-    .set({ status: "approved", membershipId: membership.id, reviewedAt: new Date() })
+    .set({ status: "approved", membershipId: membership.id, reviewedAt: new Date(), amountCents })
     .where(eq(zellePayments.id, id));
 
   // A referral confirmed when they submitted now waits on this Drop-In.
@@ -1869,7 +1875,8 @@ export async function approveZellePayment(formData: FormData) {
     details: {
       customerId: request.userId,
       membershipId: membership.id,
-      amountCents: request.amountCents,
+      amountCents,
+      ...(request.amountSentCents !== null ? { customerSaidSentCents: request.amountSentCents } : {}),
       method: request.methodLabel ?? "Zelle",
       ...(request.sessionId ? { heldSessionId: request.sessionId, bookedSessionId } : {}),
     },

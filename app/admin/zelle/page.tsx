@@ -171,7 +171,7 @@ export default async function PaymentsPage({
                   const slots = parseRequestedSlots(z.requestedSlots);
                   const hasSchedule = slots.length > 0 || Boolean(z.requestedStartDate);
                   return (
-                  <li key={z.id} className="card flex items-center justify-between p-5">
+                  <li key={z.id} className="card flex flex-wrap items-center justify-between gap-3 p-5">
                     <div>
                       <p className="font-600">{z.user.name}</p>
                       <p className="text-sm text-ink/60">
@@ -193,8 +193,20 @@ export default async function PaymentsPage({
                           {z.session.canceled ? " (class canceled)" : ""} — booked on approval
                         </p>
                       ) : null}
+                      {z.amountSentCents !== null ? (
+                        <p
+                          className={`mt-1 text-xs font-600 ${
+                            z.amountSentCents === z.amountCents ? "text-emerald-700" : "text-red-600"
+                          }`}
+                        >
+                          Customer says they sent {formatMoney(z.amountSentCents)}
+                          {z.amountSentCents === z.amountCents
+                            ? " ✓"
+                            : ` — package price is ${formatMoney(z.amountCents)}`}
+                        </p>
+                      ) : null}
                       <p className="mt-1 text-xs text-ink/40">
-                        {z.confirmationNumber ? `Reference: ${z.confirmationNumber}` : "No reference given"}{" "}
+                        {z.confirmationNumber ? `Confirmation: ${z.confirmationNumber}` : "No reference given"}{" "}
                         · submitted {formatDay(z.createdAt)}
                       </p>
                     </div>
@@ -205,8 +217,17 @@ export default async function PaymentsPage({
                           Reject
                         </button>
                       </form>
-                      <form action={approveZellePayment}>
+                      <form action={approveZellePayment} className="flex items-center gap-1.5">
                         <input type="hidden" name="id" value={z.id} />
+                        <label className="flex items-center gap-1 text-xs text-ink/50" title="The amount you actually received — this is what Finances counts">
+                          Received $
+                          <input
+                            name="amountReceived"
+                            defaultValue={((z.amountSentCents ?? z.amountCents) / 100).toFixed(2)}
+                            inputMode="decimal"
+                            className="input w-20 px-2 py-1 text-xs"
+                          />
+                        </label>
                         <button className="btn-primary px-4 py-1.5 text-xs">Approve</button>
                       </form>
                     </div>
