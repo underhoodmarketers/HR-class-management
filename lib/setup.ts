@@ -3,23 +3,30 @@ import crypto from "crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
+import { currentSchool, isHomeSchool } from "./tenant";
 
 /**
- * A school's copy of the app is "set up" once it has an admin. Until then
- * the /setup page can create one — but only with the SETUP_TOKEN from the
- * copy's environment, so nobody else can claim a freshly deployed copy.
+ * A school is "set up" once it has an admin. Until then its /setup page can
+ * create one — but only with the setup link made when the school was added
+ * (scripts/create-school.mts), so nobody else can claim a new school.
  */
 export async function isSetupComplete(): Promise<boolean> {
   const admin = await db.query.users.findFirst({ where: eq(users.role, "admin"), columns: { id: true } });
   return Boolean(admin);
 }
 
-/** Constant-time check of the setup link's token. False when SETUP_TOKEN isn't set. */
-export function setupTokenOk(token: string | null | undefined): boolean {
-  const expected = process.env.SETUP_TOKEN;
-  if (!expected || !token) return false;
+/** Constant-time check of the setup link's token against the school's own. */
+export async function setupTokenOk(token: string | null | undefined): Promise<boolean> {
+  if (!token) return false;
+  const school = await currentSchool();
+  const expectedHash =
+    school.setupTokenHash ??
+    (isHomeSchool(school) && process.env.SETUP_TOKEN
+      ? crypto.createHash("sha256").update(process.env.SETUP_TOKEN).digest("hex")
+      : null);
+  if (!expectedHash || !/^[0-9a-f]{64}$/.test(expectedHash)) return false;
   const a = crypto.createHash("sha256").update(token).digest();
-  const b = crypto.createHash("sha256").update(expected).digest();
+  const b = Buffer.from(expectedHash, "hex");
   return crypto.timingSafeEqual(a, b);
 }
 

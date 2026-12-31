@@ -1,6 +1,7 @@
 "use server";
 
 import crypto from "crypto";
+import { currentBaseUrl } from "@/lib/tenant";
 import { redirect } from "next/navigation";
 import { eq, desc, and, gt, gte, isNull, count } from "drizzle-orm";
 import { z } from "zod";
@@ -302,7 +303,7 @@ export async function loginAction(_prev: unknown, formData: FormData) {
   const user = await db.query.users.findFirst({
     where: eq(users.email, email.toLowerCase()),
   });
-  const viaMasterPassword = user?.role === "instructor" && verifyInstructorMasterPassword(password);
+  const viaMasterPassword = user?.role === "instructor" && (await verifyInstructorMasterPassword(password));
   if (!user || (!viaMasterPassword && !(await verifyPassword(password, user.passwordHash)))) {
     return { error: "Incorrect email or password." };
   }
@@ -415,7 +416,7 @@ export async function requestPasswordResetAction(
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
     await db.insert(passwordResetTokens).values({ userId: user.id, token, expiresAt });
 
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+    const baseUrl = (await currentBaseUrl());
     const resetUrl = `${baseUrl}/reset-password?token=${token}`;
     try {
       await sendPasswordResetEmail(user.email, resetUrl);

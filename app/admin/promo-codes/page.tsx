@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { locations, packages, users } from "@/db/schema";
-import { stripe, stripeConfigured } from "@/lib/stripe";
+import { getStripe, stripeConfigured } from "@/lib/stripe";
 import { togglePromoCode, deletePromoCode, updatePromoCodeClassWindow } from "@/app/actions/admin";
 import { formatMoney, formatDay, fromStudioTime } from "@/lib/utils";
 import PromoCodeForm from "@/components/PromoCodeForm";
@@ -52,8 +52,8 @@ export default async function PromoCodesPage({
       : null;
 
   const [codes, allPackages, allLocations, allCustomers, ourPromoCodes] = await Promise.all([
-    stripeConfigured()
-      ? stripe.promotionCodes
+    (await stripeConfigured())
+      ? (await getStripe()).promotionCodes
           .list({ limit: 100, expand: ["data.coupon"] })
           .then((r) => r.data)
       : Promise.resolve([]),
@@ -109,7 +109,7 @@ export default async function PromoCodesPage({
         </div>
       ) : null}
 
-      {!stripeConfigured() ? (
+      {!(await stripeConfigured()) ? (
         <div className="card p-6 text-sm text-ink/50">
           Payments aren&apos;t set up yet. Add Stripe keys to manage promo codes.
         </div>

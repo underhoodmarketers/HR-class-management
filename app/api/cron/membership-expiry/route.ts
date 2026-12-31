@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { currentBaseUrl, forEachSchool } from "@/lib/tenant";
 import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, users } from "@/db/schema";
-import { stripe, stripeConfigured } from "@/lib/stripe";
+import { getStripe, stripeConfigured } from "@/lib/stripe";
 import { getActiveMembership } from "@/lib/queries";
 import { sendMembershipReminderEmail, sendMembershipExpiredEmail } from "@/lib/email";
 import { fromStudioTime, addStudioDays, studioDateKey, formatDay } from "@/lib/utils";
@@ -23,11 +24,11 @@ async function isStillAutoRenewing(membership: {
   billingType: string;
   stripeSubscriptionId: string | null;
 }): Promise<boolean> {
-  if (membership.billingType !== "recurring" || !membership.stripeSubscriptionId || !stripeConfigured()) {
+  if (membership.billingType !== "recurring" || !membership.stripeSubscriptionId || !(await stripeConfigured())) {
     return false;
   }
   try {
-    const subscription = await stripe.subscriptions.retrieve(membership.stripeSubscriptionId);
+    const subscription = await (await getStripe()).subscriptions.retrieve(membership.stripeSubscriptionId);
     return subscription.status === "active" && !subscription.cancel_at && !subscription.cancel_at_period_end;
   } catch (err) {
     // Treated as "not renewing" on failure, which lets expiry proceed — log
@@ -48,16 +49,20 @@ function dayRange(dateKey: string) {
 }
 
 export async function GET(req: NextRequest) {
-  await loadStudioLocale(); // dates and prices in the school's time zone and currency
   const authHeader = req.headers.get("authorization");
   if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // One daily run covers every school, each in its own time zone.
+  return NextResponse.json({ ok: true, schools: await forEachSchool(() => runForSchool()) });
+}
 
+async function runForSchool() {
+  await loadStudioLocale(); // dates and prices in the school's time zone and currency
   const now = new Date();
   const reminderDay = dayRange(studioDateKey(addStudioDays(now, 7)));
 
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+  const baseUrl = (await currentBaseUrl());
   const portalUrl = `${baseUrl}/portal/packages`;
 
   let remindersSent = 0;
@@ -170,5 +175,5 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({ ok: true, remindersSent, expiredSent, referrals });
+  return { remindersSent, expiredSent, referrals };
 }

@@ -1,75 +1,88 @@
-# Setting up a new school
+# Adding a new school
 
-Each school gets its own copy of this app: its own Vercel project, its own
-Postgres database and (optionally) its own Stripe account. The code is the
-same for every school; everything school-specific lives in its database
-(set up through `/setup` and Admin → Settings) or in the environment
-variables below.
+All schools share **one app** (one Vercel project, one Neon database). Each
+school's data lives in its own Postgres schema — Holistic Rhythm's is
+`public`, a new school's is `school_<slug>` — so one school can never see
+another's customers, classes or money, even if a query forgets a filter.
+`platform.schools` maps web addresses to schools.
 
-## 1. Database
-
-Create an empty Postgres database (a new Neon project is easiest), copy its
-connection string, then create the tables from the schema:
+## Add a school (about 2 minutes)
 
 ```sh
-DATABASE_URL="<new school's connection string>" npx drizzle-kit push --force
+# dry run first — shows what it will create
+node --env-file=.env scripts/create-school.mjs --slug starlight --name "Starlight Ballet" --domain portal.starlightballet.com
+# then for real
+node --env-file=.env scripts/create-school.mjs --slug starlight --name "Starlight Ballet" --domain portal.starlightballet.com --yes
 ```
 
-Do **not** run the files in `db/migrations/` on a new school's database:
-they upgrade Holistic Rhythm's existing database and contain its data
-steps. `drizzle-kit push` already creates every table and column.
+It creates the school's schema with every table (`db/school-tables.sql`),
+registers it, and prints a **one-time setup link**. Send that link privately
+to the school's owner. On it they enter the school's name, colours, time zone
+and currency, create their admin login, add their first studio and pick how
+customers pay. The link stops working once their admin exists.
 
-## 2. Vercel project
+Options: `--domain` (repeatable) for the school's own address; `--unlisted`
+to keep it out of the school finder.
 
-Import the GitHub repo as a **new** Vercel project for the school and set
-these environment variables (Production):
+### The school's web address
 
-| Variable | Value |
+Either:
+
+- **Their own domain** (e.g. `portal.starlightballet.com`): pass it with
+  `--domain`, add it to the Vercel project (Settings → Domains), and have the
+  school point a CNAME at Vercel; or
+- **A subdomain of the platform address**: with `PLATFORM_HOSTS=myschoolapp.com`
+  set in Vercel and a wildcard domain `*.myschoolapp.com` added to the
+  project, the school is at `starlight.myschoolapp.com` automatically.
+
+The platform address itself (`PLATFORM_HOSTS`) shows the **school finder** —
+this is the address the phone app opens. Its title is `PLATFORM_NAME`.
+
+### Card payments
+
+Each school connects its **own** Stripe account on Admin → Payments → "Connect
+your Stripe account" (keys are stored encrypted; the page shows the webhook
+address to add in Stripe). A school without keys simply has card payments off.
+Holistic Rhythm keeps using the Stripe keys in the Vercel environment.
+
+### Email
+
+All schools send through the platform's Resend account. Emails show the
+school's name and replies go to the school's own inbox. The sending address is
+`PLATFORM_EMAIL_FROM` (on a domain verified in Resend) unless the school has
+its own `email_from_address` in `platform.schools`. Holistic Rhythm keeps
+`EMAIL_FROM_ADDRESS`.
+
+## Changing the database later
+
+Every school has the same tables, so a schema change goes to all of them:
+
+1. Change `db/schema.ts` and write the migration in `db/migrations/` —
+   unqualified and re-runnable (`ADD COLUMN IF NOT EXISTS`), with no
+   Holistic-Rhythm-only data steps.
+2. Apply it to every school before deploying:
+   `node --env-file=.env scripts/migrate-all.mjs db/migrations/00NN_name.sql --yes`
+3. Regenerate what new schools start with: `node scripts/gen-school-tables.mjs`
+4. Deploy.
+
+## Daily jobs
+
+The two Vercel cron jobs run once and loop over every active school, each in
+its own time zone.
+
+## Environment (Vercel)
+
+| Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | The new database's connection string |
-| `AUTH_SECRET` | A new random secret: `openssl rand -base64 32` |
-| `SETUP_TOKEN` | A new random secret: `openssl rand -base64 24` |
-| `NEXT_PUBLIC_BASE_URL` | The school's app address, e.g. `https://app.starlightballet.com` |
-| `NEXT_PUBLIC_STUDIO_TZ` | Optional default time zone for the setup page, e.g. `America/New_York` |
-| `NEXT_PUBLIC_CURRENCY` | Optional default currency for the setup page, e.g. `USD`, `CAD`, `GBP` |
-| `NEXT_PUBLIC_LOCALE` | Optional default date and number format, e.g. `en-US`, `en-GB` |
-| `CRON_SECRET` | A new random secret (protects the daily jobs) |
-| `RESEND_API_KEY` | Resend key for sending email |
-| `EMAIL_FROM_ADDRESS` | An address on a domain verified in Resend, e.g. `hello@mail.starlightballet.com`. Without it, email goes out from Holistic Rhythm's address. |
+| `DATABASE_URL`, `AUTH_SECRET`, `CRON_SECRET`, `RESEND_API_KEY` | Shared by all schools |
+| `PLATFORM_HOSTS` | The platform's own address(es), comma-separated — shows the school finder; `<slug>.<host>` reaches a school |
+| `PLATFORM_NAME` | Name shown on the school finder |
+| `PLATFORM_EMAIL_FROM` | Default sending address for schools without their own |
+| `STRICT_SCHOOL_HOSTS` | `1` = an address that isn't registered shows "School not found" instead of Holistic Rhythm |
+| `STRIPE_*`, `EMAIL_FROM_ADDRESS`, `NEXT_PUBLIC_BASE_URL`, `SETUP_TOKEN`, `INSTRUCTOR_MASTER_PASSWORD` | Holistic Rhythm only |
 
-Card payments (optional — only if the school takes cards):
+## Local development
 
-| Variable | Value |
-|---|---|
-| `STRIPE_SECRET_KEY` | From the **school's own** Stripe account |
-| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Same account |
-| `STRIPE_WEBHOOK_SECRET` | From a webhook endpoint pointing at `<NEXT_PUBLIC_BASE_URL>/api/webhooks/stripe` |
-
-The school picks its time zone, currency and format on the setup page and
-can change them later in Settings (upcoming classes keep their local times;
-prices are not converted).
-
-Deploy, then add the school's domain in Vercel if it has one.
-
-## 3. First-run setup
-
-Send the school's owner this link (keep it private):
-
-```
-<NEXT_PUBLIC_BASE_URL>/setup?token=<SETUP_TOKEN>
-```
-
-They enter the school's name, contact details, colours, time zone and currency, create their
-admin login, add their first studio, pick how customers pay, and get a
-starter waiver. The page disappears as soon as the first admin exists.
-After that you can remove `SETUP_TOKEN` from Vercel.
-
-The dashboard then shows a checklist: review the waiver, upload the logo,
-add class types, packages, classes and instructors.
-
-## 4. Updates
-
-All schools run the same code. When a change needs a database change, run
-`npx drizzle-kit push` against each school's database before deploying it,
-then redeploy each school's Vercel project (or let Vercel deploy them all
-from the `main` branch).
+`localhost:3000` is Holistic Rhythm (or `DEV_SCHOOL_SLUG`). Other schools are
+at `<slug>.localhost:3000`; with `PLATFORM_HOSTS=app.localhost`, the finder is
+at `app.localhost:3000` and schools at `<slug>.app.localhost:3000`.

@@ -2,7 +2,10 @@ import "server-only";
 import { cache } from "react";
 import { db } from "@/db";
 import type { StudioSettings } from "@/db/schema";
-import { ENV_STUDIO_LOCALE, setServerStudioLocale, type StudioLocale } from "./utils";
+import { ENV_STUDIO_LOCALE, setSchoolKeyResolver, setServerStudioLocale, type StudioLocale } from "./utils";
+import { currentSchoolOrNull, currentSchoolSync } from "./tenant";
+
+setSchoolKeyResolver(() => currentSchoolSync()?.dbSchema ?? null);
 
 /**
  * Neutral values used only before a school's settings row exists (a fresh
@@ -37,7 +40,16 @@ export const DEFAULT_SETTINGS: StudioSettings = {
  * if the settings row (or the table, before its migration runs) is missing,
  * so the app never breaks over branding.
  */
-export const getSettings = cache(async (): Promise<StudioSettings> => {
+export async function getSettings(): Promise<StudioSettings> {
+  // An address that isn't a school (the school finder) has no settings.
+  const school = await currentSchoolOrNull();
+  if (!school) return DEFAULT_SETTINGS;
+  return settingsFor(school.dbSchema);
+}
+
+// Cached per school, not just per request — a daily job handles several
+// schools in one request.
+const settingsFor = cache(async (dbSchema: string): Promise<StudioSettings> => {
   let s: StudioSettings;
   try {
     s = (await db.query.studioSettings.findFirst()) ?? DEFAULT_SETTINGS;
@@ -45,7 +57,7 @@ export const getSettings = cache(async (): Promise<StudioSettings> => {
     s = DEFAULT_SETTINGS;
   }
   // Dates, times and prices on the server follow the school's choices.
-  setServerStudioLocale(localeOf(s));
+  setServerStudioLocale(dbSchema, localeOf(s));
   return s;
 });
 

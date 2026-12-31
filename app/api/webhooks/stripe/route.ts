@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { currentBaseUrl } from "@/lib/tenant";
 import crypto from "crypto";
 import { eq } from "drizzle-orm";
 import Stripe from "stripe";
 import { db } from "@/db";
 import { memberships, packages, promoCodes, promoCodeRedemptions, users, dropInInvites } from "@/db/schema";
-import { stripe } from "@/lib/stripe";
+import { getStripe, stripeWebhookSecret } from "@/lib/stripe";
 import { rolloverUnusedCredits, applyOwedCredits, computeMembershipWindow, packageShareOfCharge, type AttendanceSlot } from "@/lib/queries";
 import { sendPackagePurchaseEmail, sendDropInInviteEmail } from "@/lib/email";
 import { fromStudioTime } from "@/lib/utils";
@@ -28,7 +29,7 @@ export const runtime = "nodejs";
 async function notifyPurchase(userId: number, pkg: { name: string; credits: number | null; priceCents: number }) {
   const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
   if (!user) return;
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+  const baseUrl = (await currentBaseUrl());
   await sendPackagePurchaseEmail(user.email, {
     name: user.name,
     packageName: pkg.name,
@@ -55,7 +56,7 @@ async function inviteDropInFriends(
   if (friends.length === 0) return;
   const [inviter, baseUrl] = [
     await db.query.users.findFirst({ where: eq(users.id, inviterUserId), columns: { name: true } }),
-    process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000",
+    (await currentBaseUrl()),
   ];
   const inviterName = inviter?.name ?? "A friend";
 
@@ -90,7 +91,9 @@ async function inviteDropInFriends(
 
 export async function POST(req: NextRequest) {
   await loadStudioLocale(); // dates and prices in the school's time zone and currency
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  // Each school's Stripe account sends to its own address, so the school
+  // (and its signing secret) comes from the address this arrived on.
+  const secret = await stripeWebhookSecret();
   if (!secret) {
     return NextResponse.json({ error: "Webhook secret not configured" }, { status: 500 });
   }
@@ -103,7 +106,7 @@ export async function POST(req: NextRequest) {
 
   let event: Stripe.Event;
   try {
-    event = stripe.webhooks.constructEvent(body, signature, secret);
+    event = (await getStripe()).webhooks.constructEvent(body, signature, secret);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await logError({ source: "stripe_webhook_signature", message });
@@ -268,7 +271,7 @@ export async function POST(req: NextRequest) {
       });
 
       if (!already) {
-        const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+        const subscription = await (await getStripe()).subscriptions.retrieve(subscriptionId);
         const userId = Number(subscription.metadata?.userId);
         const packageId = Number(subscription.metadata?.packageId);
 

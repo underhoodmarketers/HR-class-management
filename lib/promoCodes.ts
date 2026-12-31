@@ -2,7 +2,7 @@ import "server-only";
 import { and, count, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { promoCodes, promoCodeRedemptions } from "@/db/schema";
-import { stripe } from "./stripe";
+import { getStripe } from "./stripe";
 import { formatMoney, fromStudioTime, formatDay } from "./utils";
 import { logError } from "./logging";
 
@@ -71,7 +71,7 @@ export async function resolvePromoCode(
 
   let promotionCode;
   try {
-    promotionCode = await stripe.promotionCodes.retrieve(promo.stripePromotionCodeId);
+    promotionCode = await (await getStripe()).promotionCodes.retrieve(promo.stripePromotionCodeId);
   } catch (err) {
     await logError({
       source: "resolve_promo_code",

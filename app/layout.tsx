@@ -3,6 +3,9 @@ import { Poppins, Fraunces } from "next/font/google";
 import "./globals.css";
 import { getSettings, localeOf } from "@/lib/settings";
 import { paletteVars } from "@/lib/theme";
+import { stripePublishableKey } from "@/lib/stripe";
+import { allSchools, currentSchoolOrNull, isPlatformHost, requestHost, schoolBaseUrl } from "@/lib/tenant";
+import SchoolFinder from "@/components/SchoolFinder";
 
 const poppins = Poppins({
   subsets: ["latin"],
@@ -17,6 +20,7 @@ const fraunces = Fraunces({
 });
 
 export async function generateMetadata(): Promise<Metadata> {
+  if (!(await currentSchoolOrNull())) return { title: process.env.PLATFORM_NAME || "Find your school" };
   const s = await getSettings();
   return {
     title: `${s.name} — Studio`,
@@ -30,7 +34,10 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const school = await currentSchoolOrNull();
+  if (!school) return <NoSchool />;
   const s = await getSettings();
+  const stripePk = await stripePublishableKey();
   return (
     <html
       lang="en"
@@ -41,11 +48,42 @@ export default async function RootLayout({
         {/* The school's time zone / currency / format for browser-side dates and prices (lib/utils.ts). */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `window.__STUDIO_LOCALE__=${JSON.stringify(localeOf(s)).replace(/</g, "\\u003c")};`,
+            __html: `window.__STUDIO_LOCALE__=${JSON.stringify(localeOf(s)).replace(/</g, "\\u003c")};window.__STRIPE_PK__=${JSON.stringify(stripePk).replace(/</g, "\\u003c")};`,
           }}
         />
       </head>
       <body className="font-sans">{children}</body>
+    </html>
+  );
+}
+
+/**
+ * An address that isn't one school: the platform's own address (what the
+ * phone app opens) shows the school finder; anything else says so plainly.
+ */
+async function NoSchool() {
+  const host = requestHost();
+  const finder = isPlatformHost(host);
+  const schools = finder
+    ? (await allSchools())
+        .filter((x) => x.active && x.listed)
+        .map((x) => ({ slug: x.slug, name: x.name, url: schoolBaseUrl(x) }))
+        .sort((a, b) => a.name.localeCompare(b.name))
+    : [];
+  return (
+    <html lang="en" className={`${poppins.variable} ${fraunces.variable}`}>
+      <body className="bg-blush/20 font-sans">
+        {finder ? (
+          <SchoolFinder schools={schools} appName={process.env.PLATFORM_NAME || "Find your school"} />
+        ) : (
+          <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 text-center">
+            <h1 className="font-display text-2xl font-600">School not found</h1>
+            <p className="mt-2 text-sm text-ink/60">
+              There&apos;s no school at this address. Check the link your school sent you.
+            </p>
+          </main>
+        )}
+      </body>
     </html>
   );
 }

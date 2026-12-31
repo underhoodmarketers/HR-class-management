@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { currentBaseUrl } from "@/lib/tenant";
 import { and, gte, eq, count, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { users, classSessions, memberships, locations, userLocations } from "@/db/schema";
@@ -95,7 +96,7 @@ export default async function AdminDashboard({
             <li><Link href="/admin/calendar" className="font-semibold text-magenta hover:underline">Put classes on the calendar</Link>.</li>
             <li><Link href="/admin/zelle" className="font-semibold text-magenta hover:underline">Check how customers pay</Link>, then <Link href="/admin/instructors" className="font-semibold text-magenta hover:underline">add your instructors</Link>.</li>
           </ol>
-          <p className="mt-3 text-xs text-ink/40">Customers sign up at {process.env.NEXT_PUBLIC_BASE_URL ?? "your app's address"}/signup.</p>
+          <p className="mt-3 text-xs text-ink/40">Customers sign up at {await currentBaseUrl()}/signup.</p>
         </div>
       ) : null}
 

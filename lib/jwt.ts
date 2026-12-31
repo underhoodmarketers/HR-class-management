@@ -7,6 +7,8 @@ export type SessionPayload = {
   role: "admin" | "customer" | "instructor";
   name: string;
   email: string;
+  /** The school this login belongs to (its slug). Older tokens have none: Holistic Rhythm. */
+  school?: string;
 };
 
 function secret() {

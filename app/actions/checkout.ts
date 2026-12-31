@@ -1,12 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { currentBaseUrl } from "@/lib/tenant";
 import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { classSessions, memberships, packages, users, userLocations, locations } from "@/db/schema";
 import { requireUser } from "@/lib/guards";
-import { stripe, stripeConfigured } from "@/lib/stripe";
+import { getStripe, stripeConfigured } from "@/lib/stripe";
 import { getPaymentOptions } from "@/lib/payments";
 import { stripeFeeCents } from "@/lib/utils";
 import { resolvePromoCode, promoClassWindowBounds } from "@/lib/promoCodes";
@@ -310,7 +311,7 @@ export async function createEmbeddedCheckout(
     appliedPromoCodeId = result.promoCodeId;
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+  const baseUrl = (await currentBaseUrl());
   const metadata = {
     userId: String(session.userId),
     packageId: String(pkg.id),
@@ -324,7 +325,7 @@ export async function createEmbeddedCheckout(
     ...(referrerUserId ? { referrerUserId: String(referrerUserId) } : {}),
   };
 
-  const checkout = await stripe.checkout.sessions.create(
+  const checkout = await (await getStripe()).checkout.sessions.create(
     billingType === "recurring"
       ? {
           ui_mode: "embedded",
@@ -421,21 +422,21 @@ export async function cancelSubscription(formData: FormData) {
     !membership ||
     membership.billingType !== "recurring" ||
     !membership.stripeSubscriptionId ||
-    !stripeConfigured()
+    !(await stripeConfigured())
   ) {
     redirect("/portal?error=cancel_invalid");
   }
 
-  const subscription = await stripe.subscriptions.retrieve(membership.stripeSubscriptionId!);
+  const subscription = await (await getStripe()).subscriptions.retrieve(membership.stripeSubscriptionId!);
   if (subscription.status === "canceled" || subscription.cancel_at_period_end || subscription.cancel_at) {
     redirect("/portal?canceled=already");
   }
 
   const noticeAt = Math.floor(Date.now() / 1000) + MIN_CANCEL_NOTICE_SECONDS;
   if (subscription.current_period_end >= noticeAt) {
-    await stripe.subscriptions.update(subscription.id, { cancel_at_period_end: true });
+    await (await getStripe()).subscriptions.update(subscription.id, { cancel_at_period_end: true });
   } else {
-    await stripe.subscriptions.update(subscription.id, { cancel_at: noticeAt });
+    await (await getStripe()).subscriptions.update(subscription.id, { cancel_at: noticeAt });
   }
 
   revalidatePath("/portal");

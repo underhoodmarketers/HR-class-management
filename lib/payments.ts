@@ -26,7 +26,7 @@ export async function getPaymentOptions(): Promise<PaymentOptions> {
   } catch {
     methods = []; // table not migrated yet
   }
-  const card = s.cardPaymentsEnabled && stripeConfigured();
+  const card = s.cardPaymentsEnabled && (await stripeConfigured());
   return { card, cardFee: card && s.cardFeeToCustomer, methods };
 }
 

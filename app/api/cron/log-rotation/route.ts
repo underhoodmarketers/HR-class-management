@@ -3,6 +3,7 @@ import { lt } from "drizzle-orm";
 import { db } from "@/db";
 import { auditLogs, errorLogs } from "@/db/schema";
 import { addStudioDays } from "@/lib/utils";
+import { forEachSchool } from "@/lib/tenant";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,12 +18,11 @@ export async function GET(req: NextRequest) {
 
   const cutoff = addStudioDays(new Date(), -RETENTION_DAYS);
 
-  const deletedAudit = await db.delete(auditLogs).where(lt(auditLogs.createdAt, cutoff)).returning({ id: auditLogs.id });
-  const deletedErrors = await db.delete(errorLogs).where(lt(errorLogs.createdAt, cutoff)).returning({ id: errorLogs.id });
-
-  return NextResponse.json({
-    ok: true,
-    deletedAuditLogs: deletedAudit.length,
-    deletedErrorLogs: deletedErrors.length,
+  const schools = await forEachSchool(async () => {
+    const deletedAudit = await db.delete(auditLogs).where(lt(auditLogs.createdAt, cutoff)).returning({ id: auditLogs.id });
+    const deletedErrors = await db.delete(errorLogs).where(lt(errorLogs.createdAt, cutoff)).returning({ id: errorLogs.id });
+    return { deletedAuditLogs: deletedAudit.length, deletedErrorLogs: deletedErrors.length };
   });
+
+  return NextResponse.json({ ok: true, schools });
 }

@@ -13,8 +13,9 @@ export function cn(...parts: Array<string | false | null | undefined>) {
  * On the server, lib/settings.ts calls setServerStudioLocale() whenever it
  * loads the settings (every page, guard, cron and webhook does). In the
  * browser, app/layout.tsx writes the same values to window.__STUDIO_LOCALE__
- * before the app hydrates. One school per deployment, so a module-level
- * value is shared safely by every request.
+ * before the app hydrates. Several schools share one server, so the server
+ * keeps one value per school and asks lib/tenant.ts which school the
+ * current request is for.
  */
 export type StudioLocale = { timeZone: string; currency: string; locale: string };
 
@@ -30,16 +31,23 @@ declare global {
   }
 }
 
-let serverStudioLocale: StudioLocale = ENV_STUDIO_LOCALE;
+const serverLocales = new Map<string, StudioLocale>();
+let currentSchoolKey: () => string | null = () => null;
 
-/** Server only: called by lib/settings.ts with the school's saved choices. */
-export function setServerStudioLocale(l: StudioLocale) {
-  serverStudioLocale = l;
+/** Server only: lib/settings.ts tells us how to find the current school. */
+export function setSchoolKeyResolver(fn: () => string | null) {
+  currentSchoolKey = fn;
+}
+
+/** Server only: called by lib/settings.ts with a school's saved choices. */
+export function setServerStudioLocale(schoolKey: string, l: StudioLocale) {
+  serverLocales.set(schoolKey, l);
 }
 
 export function studioLocale(): StudioLocale {
   if (typeof window !== "undefined" && window.__STUDIO_LOCALE__) return window.__STUDIO_LOCALE__;
-  return serverStudioLocale;
+  const key = currentSchoolKey();
+  return (key && serverLocales.get(key)) || ENV_STUDIO_LOCALE;
 }
 /** The school's IANA time zone, e.g. "America/Chicago". */
 export const studioTz = () => studioLocale().timeZone;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { loadStripe } from "@stripe/stripe-js";
+import { schoolStripe } from "@/lib/stripeClient";
 import {
   EmbeddedCheckoutProvider,
   EmbeddedCheckout,
@@ -12,9 +12,6 @@ import DropInClassPicker from "@/components/DropInClassPicker";
 import ReferralField, { type ConfirmedReferral } from "@/components/ReferralField";
 import { validateFriendGroup, hasFriendErrors, type FriendFieldErrors } from "@/lib/friendInvite";
 
-const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
-  ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
-  : null;
 
 // Keep in sync with MAX_DROP_IN_QUANTITY in app/actions/checkout.ts, which
 // is the actual server-side enforced cap.
@@ -158,12 +155,6 @@ export default function DropInBuyButton({
       setPromoStatus({ tone: "error", text: result.error });
     }
   };
-
-  if (!stripePromise) {
-    return (
-      <p className="text-xs text-ink/40">Payments aren&apos;t set up yet.</p>
-    );
-  }
 
   return (
     <>
@@ -347,7 +338,7 @@ export default function DropInBuyButton({
               </div>
             ) : (
               <EmbeddedCheckoutProvider
-                stripe={stripePromise}
+                stripe={schoolStripe()}
                 options={{ fetchClientSecret }}
               >
                 <EmbeddedCheckout />

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { currentBaseUrl } from "@/lib/tenant";
 import { redirect } from "next/navigation";
 import { eq, sql, count, and, lt, gte, inArray, desc, ne, isNull } from "drizzle-orm";
 import { db } from "@/db";
@@ -53,7 +54,7 @@ import {
   withStudioClock,
 } from "@/lib/utils";
 import { randomUUID } from "crypto";
-import { stripe, stripeConfigured } from "@/lib/stripe";
+import { getStripe, stripeConfigured } from "@/lib/stripe";
 import { sendPackagePurchaseEmail, sendBulkEmail, sendSingleEmail, studioSender } from "@/lib/email";
 import { logAudit, logError } from "@/lib/logging";
 import { isEnabledPartner } from "@/lib/partnerSettings";
@@ -969,7 +970,7 @@ export async function updateWaiver(formData: FormData) {
 // ---------- Promo codes (Stripe coupons + promotion codes) ----------
 export async function createPromoCode(formData: FormData) {
   const admin = await requireAdmin();
-  if (!stripeConfigured()) {
+  if (!(await stripeConfigured())) {
     redirect("/admin/promo-codes?error=stripe_not_configured");
   }
 
@@ -1009,7 +1010,7 @@ export async function createPromoCode(formData: FormData) {
   let couponId: string;
   let promotionCodeId: string;
   try {
-    const coupon = await stripe.coupons.create({
+    const coupon = await (await getStripe()).coupons.create({
       ...(discountType === "percent"
         ? { percent_off: percentOff }
         : { amount_off: Math.round(amountOff * 100), currency: currencyCode().toLowerCase() }),
@@ -1019,7 +1020,7 @@ export async function createPromoCode(formData: FormData) {
     });
     couponId = coupon.id;
 
-    const promotionCode = await stripe.promotionCodes.create({
+    const promotionCode = await (await getStripe()).promotionCodes.create({
       coupon: coupon.id,
       code,
       active: true,
@@ -1108,7 +1109,7 @@ export async function togglePromoCode(formData: FormData) {
   const id = String(formData.get("id") || "");
   const active = formData.get("active") === "true";
   if (!id) return;
-  await stripe.promotionCodes.update(id, { active: !active });
+  await (await getStripe()).promotionCodes.update(id, { active: !active });
   await logAudit({ actorId: admin.userId, actorName: admin.name, action: "toggle_promo_code", targetType: "promo_code", details: { stripePromotionCodeId: id, newActive: !active } });
   revalidatePath("/admin/promo-codes");
 }
@@ -1129,7 +1130,7 @@ export async function deletePromoCode(formData: FormData) {
   const promoCode = await db.query.promoCodes.findFirst({ where: eq(promoCodes.id, id) });
   if (!promoCode) return;
 
-  await stripe.promotionCodes.update(promoCode.stripePromotionCodeId, { active: false });
+  await (await getStripe()).promotionCodes.update(promoCode.stripePromotionCodeId, { active: false });
   await db.delete(promoCodes).where(eq(promoCodes.id, id));
 
   await logAudit({ actorId: admin.userId, actorName: admin.name, action: "delete_promo_code", targetType: "promo_code", targetId: id, details: { code: promoCode.code } });
@@ -1428,14 +1429,14 @@ async function createTrialCreditCode(
   let couponId: string;
   let promotionCodeId: string;
   try {
-    const coupon = await stripe.coupons.create({
+    const coupon = await (await getStripe()).coupons.create({
       amount_off: amountOffCents,
       currency: currencyCode().toLowerCase(),
       duration: "once",
       name: `Trial credit (membership #${membershipId})`,
     });
     couponId = coupon.id;
-    const promotionCode = await stripe.promotionCodes.create({
+    const promotionCode = await (await getStripe()).promotionCodes.create({
       coupon: coupon.id,
       code,
       active: true,
@@ -1488,7 +1489,7 @@ async function voidTrialCreditStripeObjects(code: string): Promise<void> {
   const promoCode = await db.query.promoCodes.findFirst({ where: eq(promoCodes.code, code) });
   if (!promoCode) return;
   try {
-    await stripe.promotionCodes.update(promoCode.stripePromotionCodeId, { active: false });
+    await (await getStripe()).promotionCodes.update(promoCode.stripePromotionCodeId, { active: false });
   } catch (err) {
     await logError({
       source: "void_trial_credit",
@@ -1505,7 +1506,7 @@ export async function issueTrialCreditCode(formData: FormData) {
   const membershipId = Number(formData.get("membershipId"));
   if (!customerId || !membershipId) redirect("/admin/customers?error=invalid");
 
-  if (!stripeConfigured()) {
+  if (!(await stripeConfigured())) {
     redirect(`/admin/customers/${customerId}?error=stripe_not_configured`);
   }
 
@@ -1559,7 +1560,7 @@ export async function voidAndRegenerateTrialCreditCode(formData: FormData) {
   const membershipId = Number(formData.get("membershipId"));
   if (!customerId || !membershipId) redirect("/admin/customers?error=invalid");
 
-  if (!stripeConfigured()) {
+  if (!(await stripeConfigured())) {
     redirect(`/admin/customers/${customerId}?error=stripe_not_configured`);
   }
 
@@ -1857,7 +1858,7 @@ export async function approveZellePayment(formData: FormData) {
     if (booked) bookedSessionId = request.sessionId;
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+  const baseUrl = (await currentBaseUrl());
   await sendPackagePurchaseEmail(request.user.email, {
     name: request.user.name,
     packageName: request.package.name,

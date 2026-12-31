@@ -9,6 +9,8 @@ import { requireAdmin } from "@/lib/guards";
 import { logAudit } from "@/lib/logging";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import { METHOD_PRESETS } from "@/lib/payments";
+import { currentSchool, isHomeSchool, updateSchoolRow } from "@/lib/tenant";
+import { sealSecret } from "@/lib/secretBox";
 
 const PAGE = "/admin/zelle";
 
@@ -127,4 +129,46 @@ export async function deletePaymentMethod(formData: FormData) {
   });
   refresh();
   redirect(`${PAGE}?saved=deleted`);
+}
+
+/**
+ * A school connects its own Stripe account by pasting its keys (stored
+ * encrypted). Holistic Rhythm's keys live in the environment instead.
+ * "Disconnect" clears them, which turns card payments off.
+ */
+export async function saveStripeKeys(formData: FormData) {
+  const admin = await requireAdmin();
+  const school = await currentSchool();
+  if (isHomeSchool(school)) redirect(`${PAGE}?error=stripe_env`);
+
+  if (formData.get("disconnect") === "1") {
+    await updateSchoolRow(school.id, { stripe_secret_key: null, stripe_publishable_key: null, stripe_webhook_secret: null });
+    await logAudit({ actorId: admin.userId, actorName: admin.name, action: "disconnect_stripe", targetType: "school", targetId: school.id, details: {} });
+    refresh();
+    redirect(`${PAGE}?saved=stripe_off`);
+  }
+
+  const secretKey = String(formData.get("secretKey") ?? "").trim();
+  const publishableKey = String(formData.get("publishableKey") ?? "").trim();
+  const webhookSecret = String(formData.get("webhookSecret") ?? "").trim();
+  if (!/^(sk|rk)_(live|test)_[A-Za-z0-9]{10,}$/.test(secretKey)) redirect(`${PAGE}?error=stripe_secret`);
+  if (!/^pk_(live|test)_[A-Za-z0-9]{10,}$/.test(publishableKey)) redirect(`${PAGE}?error=stripe_publishable`);
+  if (!/^whsec_[A-Za-z0-9]{10,}$/.test(webhookSecret)) redirect(`${PAGE}?error=stripe_webhook`);
+  if (secretKey.split("_")[1] !== publishableKey.split("_")[1]) redirect(`${PAGE}?error=stripe_mode`);
+
+  await updateSchoolRow(school.id, {
+    stripe_secret_key: sealSecret(secretKey),
+    stripe_publishable_key: publishableKey,
+    stripe_webhook_secret: sealSecret(webhookSecret),
+  });
+  await logAudit({
+    actorId: admin.userId,
+    actorName: admin.name,
+    action: "connect_stripe",
+    targetType: "school",
+    targetId: school.id,
+    details: { mode: publishableKey.split("_")[1] },
+  });
+  refresh();
+  redirect(`${PAGE}?saved=stripe`);
 }

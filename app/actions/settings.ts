@@ -9,6 +9,7 @@ import { logAudit } from "@/lib/logging";
 import { hexToRgb } from "@/lib/theme";
 import { localeOf } from "@/lib/settings";
 import { setServerStudioLocale } from "@/lib/utils";
+import { currentSchool } from "@/lib/tenant";
 
 function validTimeZone(tz: string): boolean {
   try {
@@ -147,7 +148,7 @@ export async function saveSettingsAction(_prev: SettingsResult, formData: FormDa
       movedClasses = moved.length;
     }
   });
-  setServerStudioLocale(localeOf(values));
+  setServerStudioLocale((await currentSchool()).dbSchema, localeOf(values));
 
   await logAudit({
     actorId: admin.userId,

@@ -1,17 +1,25 @@
 import "server-only";
 import { Resend } from "resend";
 import { getSettings } from "./settings";
+import { currentSchool, isHomeSchool } from "./tenant";
 import { formatMoney } from "./utils";
 
 /**
  * Who emails come from, per the school's settings. The sending address must
- * be on a domain verified with Resend, so it comes from EMAIL_FROM_ADDRESS;
+ * be on a domain verified with Resend: the school's own address if one is
+ * set up for it, else the platform's shared PLATFORM_EMAIL_FROM (Holistic
+ * Rhythm keeps EMAIL_FROM_ADDRESS);
  * the school's name is the display name and replies go to the school's own
  * inbox. teamEmail gets a copy of reminder emails.
  */
 export async function studioSender() {
   const s = await getSettings();
-  const address = process.env.EMAIL_FROM_ADDRESS || "team@myholisticrhythm.com";
+  const school = await currentSchool();
+  const address =
+    school.emailFromAddress ||
+    (isHomeSchool(school)
+      ? process.env.EMAIL_FROM_ADDRESS || "team@myholisticrhythm.com"
+      : process.env.PLATFORM_EMAIL_FROM || process.env.EMAIL_FROM_ADDRESS || "team@myholisticrhythm.com");
   const displayName = (s.emailFromName || s.name).replace(/[<>"]/g, "");
   const replyTo = s.replyToEmail || s.contactEmail || undefined;
   return { name: s.name, from: `${displayName} <${address}>`, replyTo, teamEmail: replyTo };

@@ -2,11 +2,12 @@ import { asc, desc, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { locations, paymentMethods, zellePayments } from "@/db/schema";
 import { approveZellePayment, rejectZellePayment } from "@/app/actions/admin";
-import { saveCardSettings, togglePaymentMethod, deletePaymentMethod } from "@/app/actions/payments";
+import { saveCardSettings, togglePaymentMethod, deletePaymentMethod, saveStripeKeys } from "@/app/actions/payments";
 import PaymentMethodForm from "@/components/PaymentMethodForm";
 import { METHOD_PRESETS } from "@/lib/payments";
 import { getSettings } from "@/lib/settings";
 import { stripeConfigured } from "@/lib/stripe";
+import { currentBaseUrl, currentSchool, isHomeSchool } from "@/lib/tenant";
 import { formatDay, formatTime, formatMoney, formatAttendanceSlots, fromStudioTime } from "@/lib/utils";
 
 function parseRequestedSlots(raw: string | null): { locationId: number; weekday: number }[] {
@@ -22,10 +23,17 @@ export const dynamic = "force-dynamic";
 
 const errorMessages: Record<string, string> = {
   method_label: "Give the payment method a name.",
+  stripe_secret: "That secret key doesn't look right — it starts with sk_live_ or sk_test_.",
+  stripe_publishable: "That publishable key doesn't look right — it starts with pk_live_ or pk_test_.",
+  stripe_webhook: "That webhook signing secret doesn't look right — it starts with whsec_.",
+  stripe_mode: "Use the live keys together, or the test keys together — not one of each.",
+  stripe_env: "This school's Stripe keys are set up by the provider.",
 };
 
 const savedMessages: Record<string, string> = {
   card: "Card payment settings saved.",
+  stripe: "Stripe connected. Turn on card payments below if they're off.",
+  stripe_off: "Stripe disconnected — card payments are off.",
   method: "Payment method saved.",
   deleted: "Payment method removed.",
 };
@@ -59,7 +67,10 @@ export default async function PaymentsPage({
       : searchParams.saved
       ? { tone: "ok" as const, text: savedMessages[searchParams.saved] ?? "Saved." }
       : null;
-  const stripeKeys = stripeConfigured();
+  const stripeKeys = (await stripeConfigured());
+  const school = await currentSchool();
+  const ownStripe = !isHomeSchool(school);
+  const webhookUrl = `${await currentBaseUrl()}/api/webhooks/stripe`;
 
   return (
     <div className="space-y-8">
@@ -90,8 +101,34 @@ export default async function PaymentsPage({
             <p className="mb-4 text-xs text-ink/50">Paid online through your own Stripe account.</p>
             {!stripeKeys ? (
               <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                Stripe isn&apos;t connected on this copy of the app, so card payments are off whatever you choose here.
+                Stripe isn&apos;t connected yet, so card payments are off whatever you choose here.
               </p>
+            ) : null}
+            {ownStripe ? (
+              <details className="mb-4 rounded-xl border border-ink/10 p-3" open={!stripeKeys}>
+                <summary className="cursor-pointer text-sm font-600">
+                  {stripeKeys ? "Stripe connected ✓ — change keys" : "Connect your Stripe account"}
+                </summary>
+                <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-ink/60">
+                  <li>In Stripe, open Developers → API keys and copy the publishable and secret keys.</li>
+                  <li>
+                    In Developers → Webhooks, add an endpoint for <span className="break-all font-600">{webhookUrl}</span>{" "}
+                    with the events checkout.session.completed and invoice.paid, then copy its signing secret.
+                  </li>
+                </ol>
+                <form action={saveStripeKeys} className="mt-3 space-y-2">
+                  <input name="publishableKey" placeholder="pk_live_…" className="input text-xs" autoComplete="off" required />
+                  <input name="secretKey" type="password" placeholder="sk_live_…" className="input text-xs" autoComplete="off" required />
+                  <input name="webhookSecret" type="password" placeholder="whsec_…" className="input text-xs" autoComplete="off" required />
+                  <button className="btn-subtle w-full">Save Stripe keys</button>
+                </form>
+                {stripeKeys ? (
+                  <form action={saveStripeKeys} className="mt-2">
+                    <input type="hidden" name="disconnect" value="1" />
+                    <button className="w-full rounded-full px-3 py-1.5 text-xs text-red-600 hover:bg-red-50">Disconnect Stripe</button>
+                  </form>
+                ) : null}
+              </details>
             ) : null}
             <form action={saveCardSettings} className="space-y-3">
               <label className="flex items-center gap-2 text-sm text-ink/70">

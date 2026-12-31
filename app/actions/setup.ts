@@ -26,7 +26,7 @@ function text(formData: FormData, key: string, max: number): string {
  * methods, all at once, then signs the admin in.
  */
 export async function runSetupAction(_prev: SetupResult, formData: FormData): Promise<SetupResult> {
-  if (!setupTokenOk(String(formData.get("token") ?? ""))) {
+  if (!(await setupTokenOk(String(formData.get("token") ?? "")))) {
     return { error: "This setup link isn't valid. Ask your provider for the right link." };
   }
 
@@ -62,7 +62,7 @@ export async function runSetupAction(_prev: SetupResult, formData: FormData): Pr
     return { error: "Pick a time zone, currency and format from the lists." };
   }
 
-  const cardPaymentsEnabled = formData.get("cardPaymentsEnabled") === "on" && stripeConfigured();
+  const cardPaymentsEnabled = formData.get("cardPaymentsEnabled") === "on" && (await stripeConfigured());
   const methods = MANUAL_KINDS.filter((k) => formData.get(`method_${k}`) === "on").map((kind, i) => {
     const preset = METHOD_PRESETS[kind];
     return {

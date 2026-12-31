@@ -1,6 +1,13 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { db } from "./index";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import * as schema from "./schema";
+
+// The seed runs outside the app, against whatever DATABASE_URL points at
+// (its default schema), so it uses a plain connection rather than the
+// app's per-school one.
+const db = drizzle(postgres(process.env.DATABASE_URL!, { max: 1 }), { schema });
 import {
   users,
   locations,

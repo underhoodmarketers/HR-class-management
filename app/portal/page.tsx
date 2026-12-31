@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/guards";
 import { getActiveMembership } from "@/lib/queries";
 import { getCurrentMonthLeaderboard, getLastMonthChampion } from "@/lib/leaderboard";
 import { formatDay, formatTime, isBirthdayToday } from "@/lib/utils";
-import { stripe, stripeConfigured } from "@/lib/stripe";
+import { getStripe, stripeConfigured } from "@/lib/stripe";
 import Leaderboard from "@/components/Leaderboard";
 import CancelSubscriptionButton from "@/components/CancelSubscriptionButton";
 
@@ -40,9 +40,9 @@ export default async function PortalHome({
     active &&
     active.membership.billingType === "recurring" &&
     active.membership.stripeSubscriptionId &&
-    stripeConfigured()
+    (await stripeConfigured())
   ) {
-    const subscription = await stripe.subscriptions.retrieve(active.membership.stripeSubscriptionId);
+    const subscription = await (await getStripe()).subscriptions.retrieve(active.membership.stripeSubscriptionId);
     if (subscription.cancel_at) {
       subscriptionCancelAt = new Date(subscription.cancel_at * 1000);
     } else if (subscription.cancel_at_period_end) {

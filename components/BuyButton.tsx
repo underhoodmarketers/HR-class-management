@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { loadStripe } from "@stripe/stripe-js";
+import { schoolStripe } from "@/lib/stripeClient";
 import {
   EmbeddedCheckoutProvider,
   EmbeddedCheckout,
@@ -11,9 +11,6 @@ import SchedulePicker from "@/components/SchedulePicker";
 
 type Slot = { locationId: number; weekday: number };
 
-const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
-  ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
-  : null;
 
 export default function BuyButton({
   packageId,
@@ -83,12 +80,6 @@ export default function BuyButton({
       setPromoStatus({ tone: "error", text: result.error });
     }
   };
-
-  if (!stripePromise) {
-    return (
-      <p className="text-xs text-ink/40">Payments aren&apos;t set up yet.</p>
-    );
-  }
 
   return (
     <>
@@ -179,7 +170,7 @@ export default function BuyButton({
               </div>
             ) : (
               <EmbeddedCheckoutProvider
-                stripe={stripePromise}
+                stripe={schoolStripe()}
                 options={{ fetchClientSecret }}
               >
                 <EmbeddedCheckout />

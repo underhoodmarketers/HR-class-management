@@ -14,7 +14,7 @@ export const metadata = { title: "Set up your school" };
  */
 export default async function SetupPage({ searchParams }: { searchParams: { token?: string } }) {
   if (await isSetupComplete()) notFound();
-  const tokenOk = setupTokenOk(searchParams.token);
+  const tokenOk = await setupTokenOk(searchParams.token);
 
   return (
     <main className="min-h-screen bg-cream px-6 py-12">
@@ -28,7 +28,7 @@ export default async function SetupPage({ searchParams }: { searchParams: { toke
             <div className="mt-8">
               <SetupForm
                 token={searchParams.token!}
-                stripeReady={stripeConfigured()}
+                stripeReady={(await stripeConfigured())}
                 defaults={ENV_STUDIO_LOCALE}
                 options={localeOptions(ENV_STUDIO_LOCALE)}
               />
