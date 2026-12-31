@@ -82,7 +82,22 @@ export default async function LocationFinancesPage({
   const years = [...dataYears].sort((a, b) => a - b);
 
   // This year's ledger per studio; carry-over entries stay listed but aren't counted.
-  const rows = allRows
+  // A studio with no entries at all isn't in the ledger yet — add an empty
+  // one for every open studio so a new studio gets its tab right away.
+  const ledgerStudioIds = new Set(allRows.map((r) => r.location.id));
+  const studioRows = [
+    ...allRows,
+    ...activeStudios
+      .filter((s) => !ledgerStudioIds.has(s.id))
+      .map((s) => ({
+        location: s as (typeof allRows)[number]["location"],
+        ledger: [] as (typeof allRows)[number]["ledger"],
+        totalRevenueCents: 0,
+        totalExpenseCents: 0,
+        netCents: 0,
+      })),
+  ];
+  const rows = studioRows
     .map((r) => {
       const ledger = r.ledger.filter((row) => studioYear(row.date) === year);
       const totalRevenueCents = ledger.filter((x) => x.type === "Revenue" && !x.carryOver).reduce((a, x) => a + x.amountCents, 0);
