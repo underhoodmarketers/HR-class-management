@@ -223,13 +223,18 @@ export async function getLocationLedgers() {
       }
       for (const e of expenses.filter((e) => e.locationId === location.id)) {
         const groupSize = expenseGroupSize.get(expenseGroupKey(e)) ?? 1;
+        // A bill paid in one year for classes starting in a later year
+        // counts in that later year, on the classes' start date.
+        const paidOn = fromStudioTime(`${e.date}T12:00`);
+        const movesYear = e.classesStart !== null && Number(e.classesStart.slice(0, 4)) > Number(e.date.slice(0, 4));
         ledger.push({
-          date: fromStudioTime(`${e.date}T12:00`),
+          date: movesYear ? fromStudioTime(`${e.classesStart}T12:00`) : paidOn,
           type: "Expense",
           description: clean(
             e.category +
               (e.comment ? ` — ${e.comment}` : "") +
-              (groupSize > 1 ? ` (split across ${groupSize} studios)` : "")
+              (groupSize > 1 ? ` (split across ${groupSize} studios)` : "") +
+              (movesYear ? ` (paid ${formatDay(paidOn)}, ${e.date.slice(0, 4)})` : "")
           ),
           amountCents: -e.amountCents,
           expenseId: e.id,

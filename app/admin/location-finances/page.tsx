@@ -367,6 +367,12 @@ export default async function LocationFinancesPage({
               <input type="date" name="date" required className="input py-1.5 text-sm" />
             </div>
             <div>
+              <label className="label" title="If this pays for classes in a later year, it's counted in that year">
+                Classes start (optional)
+              </label>
+              <input type="date" name="classesStart" className="input py-1.5 text-sm" />
+            </div>
+            <div>
               <label className="label">Category</label>
               <input
                 name="category"
@@ -633,6 +639,12 @@ export default async function LocationFinancesPage({
                 <div>
                   <label className="label">Date</label>
                   <input type="date" name="date" required className="input py-1.5 text-sm" />
+                </div>
+                <div>
+                  <label className="label" title="If this pays for classes in a later year, it's counted in that year">
+                    Classes start (optional)
+                  </label>
+                  <input type="date" name="classesStart" className="input py-1.5 text-sm" />
                 </div>
                 <div>
                   <label className="label">Category</label>

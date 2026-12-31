@@ -1960,6 +1960,12 @@ function financesRedirectUrl(formData: FormData, flag: string): string {
   return `${base}?${params.toString()}`;
 }
 
+/** Optional "Classes start" date on an expense form (YYYY-MM-DD), or null. */
+function parseClassesStart(formData: FormData): string | null {
+  const raw = String(formData.get("classesStart") || "").trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) && !isNaN(Date.parse(raw)) ? raw : null;
+}
+
 export async function addLocationExpense(formData: FormData) {
   const admin = await requireAdmin();
   const locationId = Number(formData.get("locationId"));
@@ -1968,6 +1974,7 @@ export async function addLocationExpense(formData: FormData) {
   const amountRaw = String(formData.get("amount") || "").trim();
   const amount = Number(amountRaw);
   const comment = String(formData.get("comment") || "").trim() || null;
+  const classesStart = parseClassesStart(formData);
 
   const invalid =
     !locationId || !date || isNaN(Date.parse(date)) || !category || !amountRaw || isNaN(amount) || amount <= 0;
@@ -1983,6 +1990,7 @@ export async function addLocationExpense(formData: FormData) {
       category,
       amountCents: Math.round(amount * 100),
       comment,
+      classesStart,
     })
     .returning();
 
@@ -1992,7 +2000,7 @@ export async function addLocationExpense(formData: FormData) {
     action: "add_location_expense",
     targetType: "location_expense",
     targetId: expense.id,
-    details: { locationId, date, category, amountCents: expense.amountCents },
+    details: { locationId, date, category, amountCents: expense.amountCents, ...(classesStart ? { classesStart } : {}) },
   });
 
   revalidatePath("/admin/location-finances");
@@ -2011,6 +2019,7 @@ export async function addLocationExpense(formData: FormData) {
 export async function addSharedExpense(formData: FormData) {
   const admin = await requireAdmin();
   const date = String(formData.get("date") || "");
+  const classesStart = parseClassesStart(formData);
   const amountRaw = String(formData.get("amount") || "").trim();
   const amount = Number(amountRaw);
   const comment = String(formData.get("comment") || "").trim() || null;
@@ -2040,6 +2049,7 @@ export async function addSharedExpense(formData: FormData) {
         category,
         amountCents: base + (i < remainder ? 1 : 0),
         comment,
+        classesStart,
       }))
     )
     .returning({ id: locationExpenses.id });

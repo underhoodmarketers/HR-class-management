@@ -455,6 +455,10 @@ export const locationExpenses = pgTable("location_expenses", {
   category: varchar("category", { length: 40 }).notNull(),
   amountCents: integer("amount_cents").notNull(),
   comment: text("comment"),
+  // Optional: when the classes this bill pays for start (e.g. rent paid in
+  // December for February classes). If that's in a later year than the
+  // payment date, Finances counts the expense in that year.
+  classesStart: date("classes_start"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
