@@ -1,8 +1,9 @@
 import Link from "next/link";
 import BrandMark from "@/components/BrandMark";
-import { desc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { waiverSignatures, waiverTemplate } from "@/db/schema";
+import { users } from "@/db/schema";
+import { waiverStatus } from "@/lib/waiver";
 import { requireUser } from "@/lib/guards";
 import { logoutAction } from "@/app/actions/auth";
 import MobileNav from "@/components/MobileNav";
@@ -30,18 +31,14 @@ export default async function PortalLayout({
   // Waiver is a customer-only requirement (not applicable to staff who
   // happen to browse into /portal). Missing entirely, or signed against an
   // older template version than what's current, both count as "not signed."
-  let waiverGate: { title: string; body: string } | null = null;
+  // Under-18s sign the minor waiver (by a parent/guardian) once the studio has one.
+  let waiverGate: { title: string; body: string; minor: boolean } | null = null;
   if (session.role === "customer") {
-    const [latestSignature, template] = await Promise.all([
-      db.query.waiverSignatures.findFirst({
-        where: eq(waiverSignatures.userId, session.userId),
-        orderBy: [desc(waiverSignatures.version)],
-      }),
-      db.query.waiverTemplate.findFirst({ orderBy: [desc(waiverTemplate.version)] }),
-    ]);
-    const needsWaiver = !latestSignature || (template ? latestSignature.version < template.version : false);
-    if (needsWaiver) {
+    const me = await db.query.users.findFirst({ where: eq(users.id, session.userId), columns: { dob: true } });
+    const { kind, template, needed } = await waiverStatus(session.userId, me?.dob);
+    if (needed) {
       waiverGate = {
+        minor: kind === "minor",
         title: template?.title ?? "Liability Waiver",
         body:
           template?.body ??
@@ -88,7 +85,7 @@ export default async function PortalLayout({
         <p className="mb-6 text-sm text-ink/40">Hi, {session.name.split(" ")[0]} 👋</p>
         {children}
       </main>
-      {waiverGate ? <WaiverGateModal waiverTitle={waiverGate.title} waiverBody={waiverGate.body} /> : null}
+      {waiverGate ? <WaiverGateModal waiverTitle={waiverGate.title} waiverBody={waiverGate.body} minor={waiverGate.minor} /> : null}
     </div>
   );
 }

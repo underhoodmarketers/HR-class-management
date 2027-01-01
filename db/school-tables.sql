@@ -294,11 +294,14 @@ CREATE TABLE IF NOT EXISTS "waiver_signatures" (
 	"user_id" integer NOT NULL,
 	"signed_name" varchar(200) NOT NULL,
 	"version" integer NOT NULL,
+	"kind" varchar(16) DEFAULT 'adult' NOT NULL,
+	"guardian_relationship" varchar(60),
 	"signed_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "waiver_template" (
 	"id" serial PRIMARY KEY NOT NULL,
+	"kind" varchar(16) DEFAULT 'adult' NOT NULL,
 	"title" varchar(200) NOT NULL,
 	"body" text NOT NULL,
 	"version" integer DEFAULT 1 NOT NULL,

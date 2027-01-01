@@ -111,7 +111,7 @@ export async function runSetupAction(_prev: SetupResult, formData: FormData): Pr
         .returning({ id: users.id, name: users.name, email: users.email });
       await tx.insert(locations).values({ name: studioName, address: studioAddress || null });
       if (classTypeName) await tx.insert(classTypes).values({ name: classTypeName, color: brandColor });
-      await tx.insert(waiverTemplate).values({ title: waiver.title, body: waiver.body, version: 1 });
+      await tx.insert(waiverTemplate).values({ kind: "adult", title: waiver.title, body: waiver.body, version: 1 });
       if (methods.length > 0) await tx.insert(paymentMethods).values(methods);
       return user;
     });

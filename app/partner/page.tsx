@@ -29,7 +29,7 @@ export default async function PartnerRegistrationPage() {
   if (platforms.length === 0) notFound();
   const names = (await partnerNames()).join(" or ");
   const [waiver, studios] = await Promise.all([
-    db.query.waiverTemplate.findFirst({ orderBy: [desc(waiverTemplate.version)] }),
+    db.query.waiverTemplate.findFirst({ where: eq(waiverTemplate.kind, "adult"), orderBy: [desc(waiverTemplate.version)] }),
     db
       .select({ id: locations.id, name: locations.name })
       .from(locations)

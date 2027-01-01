@@ -406,6 +406,9 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
 // ---------- Waiver template + signatures ----------
 export const waiverTemplate = pgTable("waiver_template", {
   id: serial("id").primaryKey(),
+  // "adult" — signed by the member; "minor" — signed by a parent/guardian
+  // for a member under 18. One row per kind; its version goes up on each save.
+  kind: varchar("kind", { length: 16 }).notNull().default("adult"),
   title: varchar("title", { length: 200 }).notNull(),
   body: text("body").notNull(),
   version: integer("version").notNull().default(1),
@@ -417,8 +420,11 @@ export const waiverSignatures = pgTable("waiver_signatures", {
   userId: integer("user_id")
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
+  // For a minor's waiver this is the parent/guardian's typed name.
   signedName: varchar("signed_name", { length: 200 }).notNull(),
   version: integer("version").notNull(),
+  kind: varchar("kind", { length: 16 }).notNull().default("adult"), // adult | minor
+  guardianRelationship: varchar("guardian_relationship", { length: 60 }),
   signedAt: timestamp("signed_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

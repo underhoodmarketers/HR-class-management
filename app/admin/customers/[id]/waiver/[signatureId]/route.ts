@@ -32,17 +32,21 @@ export async function GET(
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
 
-  const [customer, signature, template] = await Promise.all([
+  const [customer, signature] = await Promise.all([
     db.query.users.findFirst({ where: eq(users.id, customerId) }),
     db.query.waiverSignatures.findFirst({
       where: and(eq(waiverSignatures.id, signatureId), eq(waiverSignatures.userId, customerId)),
     }),
-    db.query.waiverTemplate.findFirst({ orderBy: [desc(waiverTemplate.version)] }),
   ]);
 
   if (!customer || !signature) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+  const template = await db.query.waiverTemplate.findFirst({
+    where: eq(waiverTemplate.kind, signature.kind),
+    orderBy: [desc(waiverTemplate.version)],
+  });
+  const minor = signature.kind === "minor";
 
   const title = template?.title ?? "Liability Waiver";
   const body = template?.body ?? "";
@@ -63,10 +67,10 @@ export async function GET(
 </head>
 <body>
   <h1>${escapeHtml((await getSettings()).name)} — ${escapeHtml(title)}</h1>
-  <p class="meta">Customer: ${escapeHtml(customer.name)} (${escapeHtml(customer.email)})</p>
+  <p class="meta">${minor ? "Participant (minor)" : "Customer"}: ${escapeHtml(customer.name)} (${escapeHtml(customer.email)})${minor && customer.dob ? ` · born ${escapeHtml(String(customer.dob))}` : ""}</p>
   <div class="body">${escapeHtml(body)}</div>
   <div class="signature">
-    <p><strong>Signed by:</strong> ${escapeHtml(signature.signedName)}</p>
+    <p><strong>Signed by:</strong> ${escapeHtml(signature.signedName)}${minor ? ` (${escapeHtml(signature.guardianRelationship ?? "parent/guardian")}, on the participant's behalf)` : ""}</p>
     <p><strong>Date signed:</strong> ${formatDay(signature.signedAt)}</p>
     <p><strong>Waiver version:</strong> ${signature.version}</p>
   </div>
@@ -74,7 +78,7 @@ export async function GET(
 </html>`;
 
   const safeName = customer.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
-  const filename = `waiver-${safeName}-v${signature.version}.html`;
+  const filename = `${minor ? "minor-" : ""}waiver-${safeName}-v${signature.version}.html`;
 
   return new NextResponse(html, {
     headers: {

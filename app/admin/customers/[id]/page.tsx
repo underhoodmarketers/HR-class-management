@@ -298,7 +298,10 @@ export default async function CustomerDetail({
               {customer.signatures.map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span>
-                    Signed “{s.signedName}” · v{s.version} · {formatDay(s.signedAt)}
+                    {s.kind === "minor"
+                      ? `Minor waiver · signed by ${s.guardianRelationship ? `${s.guardianRelationship.toLowerCase()} ` : "guardian "}“${s.signedName}”`
+                      : `Signed “${s.signedName}”`}{" "}
+                    · v{s.version} · {formatDay(s.signedAt)}
                   </span>
                   <a
                     href={`/admin/customers/${customer.id}/waiver/${s.id}`}

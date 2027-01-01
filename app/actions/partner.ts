@@ -85,7 +85,7 @@ export async function registerPartnerAction(
   const platformLabel = PARTNER_PLATFORMS[platform];
   const email = data.email.toLowerCase().trim();
 
-  const template = await db.query.waiverTemplate.findFirst({ orderBy: [desc(waiverTemplate.version)] });
+  const template = await db.query.waiverTemplate.findFirst({ where: eq(waiverTemplate.kind, "adult"), orderBy: [desc(waiverTemplate.version)] });
   const waiverVersion = template?.version ?? 1;
 
   const existing = await db.query.users.findFirst({

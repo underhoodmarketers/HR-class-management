@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useFormState } from "react-dom";
+import WaiverSignBlock, { isMinorDobClient, type WaiverText } from "./WaiverSignBlock";
 import { signupAction } from "@/app/actions/auth";
 import { SubmitButton } from "./SubmitButton";
 import { PHONE_INPUT_PATTERN, PHONE_INPUT_TITLE } from "@/lib/contact";
@@ -8,6 +10,7 @@ import { PHONE_INPUT_PATTERN, PHONE_INPUT_TITLE } from "@/lib/contact";
 export function SignupForm({
   waiverTitle,
   waiverBody,
+  minorWaiver,
   studios,
   next,
   schoolName,
@@ -15,10 +18,14 @@ export function SignupForm({
   schoolName: string;
   waiverTitle: string;
   waiverBody: string;
+  /** Null when the studio hasn't saved a minor waiver (then under-18s can't join online). */
+  minorWaiver: WaiverText | null;
   studios: { id: number; name: string }[];
   next?: string;
 }) {
   const [state, action] = useFormState(signupAction, null as { error?: string } | null);
+  const [dob, setDob] = useState("");
+  const minor = isMinorDobClient(dob);
 
   return (
     <form action={action} className="space-y-4">
@@ -53,7 +60,7 @@ export function SignupForm({
         </div>
         <div>
           <label className="label" htmlFor="dob">Date of birth</label>
-          <input id="dob" name="dob" type="date" required className="input" />
+          <input id="dob" name="dob" type="date" required className="input" value={dob} onChange={(e) => setDob(e.target.value)} />
         </div>
         <div className="sm:col-span-2">
           <label className="label">Preferred studio(s)</label>
@@ -72,28 +79,26 @@ export function SignupForm({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-magenta/15 bg-blush/40 p-4">
-        <p className="mb-1 text-sm font-700 text-magenta-deep">{waiverTitle}</p>
-        <div className="max-h-40 overflow-y-auto whitespace-pre-line pr-2 text-xs leading-relaxed text-ink/70">
-          {waiverBody}
-        </div>
-        <div className="mt-3">
-          <label className="label" htmlFor="signedName">Type your name to sign</label>
-          <input id="signedName" name="signedName" placeholder="Your legal name" className="input" required />
-        </div>
-        <label className="mt-3 flex items-start gap-2 text-sm text-ink/70">
-          <input type="checkbox" name="agree" className="mt-0.5 h-4 w-4 accent-magenta" required />
-          I have read and agree to the liability waiver above.
-        </label>
-      </div>
+      {minor && !minorWaiver ? (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          You must be 18 or older to join online. Please contact the studio to enroll a minor.
+        </p>
+      ) : (
+        <WaiverSignBlock
+          minor={minor}
+          waiver={minor && minorWaiver ? minorWaiver : { title: waiverTitle, body: waiverBody }}
+        />
+      )}
 
       {state?.error ? (
         <p className="rounded-lg bg-magenta/10 px-3 py-2 text-sm text-magenta-deep">{state.error}</p>
       ) : null}
 
-      <SubmitButton className="w-full" pendingText="Creating profile…">
-        Join {schoolName}
-      </SubmitButton>
+      {minor && !minorWaiver ? null : (
+        <SubmitButton className="w-full" pendingText="Creating profile…">
+          Join {schoolName}
+        </SubmitButton>
+      )}
     </form>
   );
 }

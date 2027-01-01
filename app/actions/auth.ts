@@ -3,12 +3,11 @@
 import crypto from "crypto";
 import { currentBaseUrl } from "@/lib/tenant";
 import { redirect } from "next/navigation";
-import { eq, desc, and, gt, gte, isNull, count } from "drizzle-orm";
+import { eq, and, gt, gte, isNull, count } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
   users,
-  waiverTemplate,
   waiverSignatures,
   passwordResetTokens,
   userLocations,
@@ -31,6 +30,7 @@ import { logError } from "@/lib/logging";
 import { CONTACT_ERROR_MESSAGES, formatPhone, isValidEmail, isValidName, isValidPhone } from "@/lib/contact";
 import { bookDropInClass } from "@/lib/dropInClasses";
 import { loadStudioLocale } from "@/lib/settings";
+import { currentWaiver, isMinorDob, waiverStatus, type WaiverKind } from "@/lib/waiver";
 
 const signupSchema = z.object({
   name: z.string().min(2, "Enter your full name.").refine(isValidName, CONTACT_ERROR_MESSAGES.invalid_name),
@@ -46,19 +46,36 @@ const signupSchema = z.object({
     .refine((v) => {
       const d = new Date(v);
       return d <= new Date() && d.getFullYear() > 1900;
-    }, "Enter a valid date of birth.")
-    .refine((v) => {
-      const d = new Date(v);
-      const cutoff = new Date();
-      cutoff.setFullYear(cutoff.getFullYear() - 18);
-      return d <= cutoff;
-    }, "You must be 18 or older to create an account. Please contact the studio to enroll a minor."),
+    }, "Enter a valid date of birth."),
   instagram: z.string().optional(),
   password: z.string().min(8, "Password must be at least 8 characters."),
   signedName: z.string().min(2, "Type your name to sign the waiver."),
+  guardianRelationship: z.string().optional(),
   agree: z.string().refine((v) => v === "on", "You must accept the waiver to join."),
   next: z.string().optional(),
 });
+
+/**
+ * Which waiver a new member signs: the regular one, or — under 18 — the
+ * minor waiver, signed by a parent or guardian. Minors can only join once
+ * the studio has saved a minor waiver.
+ */
+async function signupWaiver(data: { name: string; dob: string; signedName: string; guardianRelationship?: string }): Promise<
+  { kind: WaiverKind; version: number; guardianRelationship: string | null } | { error: string }
+> {
+  if (!isMinorDob(data.dob)) {
+    const t = await currentWaiver("adult");
+    return { kind: "adult", version: t?.version ?? 1, guardianRelationship: null };
+  }
+  const t = await currentWaiver("minor");
+  if (!t) return { error: "You must be 18 or older to create an account. Please contact the studio to enroll a minor." };
+  const relationship = (data.guardianRelationship ?? "").trim().slice(0, 60);
+  if (!relationship) return { error: "Choose how the signer is related to the participant." };
+  if (data.signedName.trim().toLowerCase() === data.name.trim().toLowerCase()) {
+    return { error: "A parent or guardian signs a minor's waiver. Type their name, not the participant's." };
+  }
+  return { kind: "minor", version: t.version, guardianRelationship: relationship };
+}
 
 // Only allow same-site relative paths — rejects protocol-relative URLs
 // (e.g. "//evil.com") that browsers would treat as an external redirect.
@@ -105,6 +122,10 @@ export async function signupAction(_prev: unknown, formData: FormData) {
   }
   const data = parsed.data;
 
+  // Under 18: a parent or guardian signs the minor waiver for them.
+  const waiver = await signupWaiver(data);
+  if ("error" in waiver) return { error: waiver.error };
+
   const existing = await db.query.users.findFirst({
     where: eq(users.email, data.email.toLowerCase()),
   });
@@ -131,13 +152,12 @@ export async function signupAction(_prev: unknown, formData: FormData) {
     .values(locationIds.map((locationId) => ({ userId: user.id, locationId })));
 
   // Record the waiver signature against the current template version.
-  const template = await db.query.waiverTemplate.findFirst({
-    orderBy: [desc(waiverTemplate.version)],
-  });
   await db.insert(waiverSignatures).values({
     userId: user.id,
     signedName: data.signedName,
-    version: template?.version ?? 1,
+    version: waiver.version,
+    kind: waiver.kind,
+    guardianRelationship: waiver.guardianRelationship,
   });
 
   await createSession({
@@ -237,9 +257,7 @@ export async function acceptDropInInviteAction(_prev: unknown, formData: FormDat
     .insert(userLocations)
     .values(locationIds.map((locationId) => ({ userId: user.id, locationId })));
 
-  const template = await db.query.waiverTemplate.findFirst({
-    orderBy: [desc(waiverTemplate.version)],
-  });
+  const template = await currentWaiver("adult");
   await db.insert(waiverSignatures).values({
     userId: user.id,
     signedName: data.signedName,
@@ -327,6 +345,7 @@ export async function logoutAction() {
 
 const signWaiverSchema = z.object({
   signedName: z.string().min(2, "Type your name to sign the waiver."),
+  guardianRelationship: z.string().optional(),
   agree: z.string().refine((v) => v === "on", "You must accept the waiver to continue."),
 });
 
@@ -344,13 +363,23 @@ export async function signWaiverAction(_prev: unknown, formData: FormData) {
     return { error: parsed.error.issues[0].message };
   }
 
-  const template = await db.query.waiverTemplate.findFirst({
-    orderBy: [desc(waiverTemplate.version)],
-  });
+  // The waiver that fits their age today (a minor's is signed by a parent/guardian).
+  const user = await db.query.users.findFirst({ where: eq(users.id, session.userId) });
+  const status = await waiverStatus(session.userId, user?.dob);
+  let guardianRelationship: string | null = null;
+  if (status.kind === "minor") {
+    guardianRelationship = (parsed.data.guardianRelationship ?? "").trim().slice(0, 60) || null;
+    if (!guardianRelationship) return { error: "Choose how the signer is related to the participant." };
+    if (user && parsed.data.signedName.trim().toLowerCase() === user.name.trim().toLowerCase()) {
+      return { error: "A parent or guardian signs a minor's waiver. Type their name, not the participant's." };
+    }
+  }
   await db.insert(waiverSignatures).values({
     userId: session.userId,
     signedName: parsed.data.signedName,
-    version: template?.version ?? 1,
+    version: status.template?.version ?? 1,
+    kind: status.kind,
+    guardianRelationship,
   });
 
   redirect("/portal");

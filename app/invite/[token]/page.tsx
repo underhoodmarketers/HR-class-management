@@ -15,7 +15,7 @@ export default async function InvitePage({ params }: { params: { token: string }
       where: eq(dropInInvites.token, params.token),
       with: { inviter: true, session: { with: { location: true, classType: true } } },
     }),
-    db.query.waiverTemplate.findFirst({ orderBy: [desc(waiverTemplate.version)] }),
+    db.query.waiverTemplate.findFirst({ where: eq(waiverTemplate.kind, "adult"), orderBy: [desc(waiverTemplate.version)] }),
     db
       .select()
       .from(locations)

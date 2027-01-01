@@ -1,10 +1,11 @@
 import Link from "next/link";
 import BrandMark from "@/components/BrandMark";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { locations, waiverTemplate } from "@/db/schema";
+import { locations } from "@/db/schema";
 import { SignupForm } from "@/components/SignupForm";
 import { getSettings } from "@/lib/settings";
+import { currentWaiver } from "@/lib/waiver";
 
 export const dynamic = "force-dynamic";
 
@@ -13,8 +14,9 @@ export default async function SignupPage({
 }: {
   searchParams: { next?: string };
 }) {
-  const [waiver, studios] = await Promise.all([
-    db.query.waiverTemplate.findFirst({ orderBy: [desc(waiverTemplate.version)] }),
+  const [waiver, minorWaiver, studios] = await Promise.all([
+    currentWaiver("adult"),
+    currentWaiver("minor"),
     db
       .select()
       .from(locations)
@@ -40,6 +42,7 @@ export default async function SignupPage({
               waiver?.body ??
               `By joining ${(await getSettings()).name} you acknowledge the physical nature of dance fitness and participate at your own risk.`
             }
+            minorWaiver={minorWaiver ? { title: minorWaiver.title, body: minorWaiver.body } : null}
             studios={studios}
             next={searchParams.next}
           />

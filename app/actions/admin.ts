@@ -1,4 +1,5 @@
 "use server";
+import { currentWaiver, isMinorDob } from "@/lib/waiver";
 
 import { revalidatePath } from "next/cache";
 import { currentBaseUrl } from "@/lib/tenant";
@@ -952,19 +953,24 @@ export async function updateWaiver(formData: FormData) {
   const admin = await requireAdmin();
   const title = String(formData.get("title") || "").trim();
   const body = String(formData.get("body") || "").trim();
+  const kind = formData.get("kind") === "minor" ? "minor" : "adult";
   if (!title || !body) return;
 
-  const current = await db.query.waiverTemplate.findFirst({ orderBy: [desc(waiverTemplate.version)] });
+  const current = await db.query.waiverTemplate.findFirst({
+    where: eq(waiverTemplate.kind, kind),
+    orderBy: [desc(waiverTemplate.version)],
+  });
   if (current) {
     await db
       .update(waiverTemplate)
       .set({ title, body, version: current.version + 1, updatedAt: new Date() })
       .where(eq(waiverTemplate.id, current.id));
   } else {
-    await db.insert(waiverTemplate).values({ title, body, version: 1 });
+    await db.insert(waiverTemplate).values({ kind, title, body, version: 1 });
   }
-  await logAudit({ actorId: admin.userId, actorName: admin.name, action: "update_waiver", targetType: "waiver_template", details: { version: (current?.version ?? 0) + 1 } });
+  await logAudit({ actorId: admin.userId, actorName: admin.name, action: "update_waiver", targetType: "waiver_template", details: { kind, version: (current?.version ?? 0) + 1 } });
   revalidatePath("/admin/waiver");
+  redirect(`/admin/waiver?saved=${kind}`);
 }
 
 // ---------- Promo codes (Stripe coupons + promotion codes) ----------
@@ -1152,6 +1158,7 @@ export async function createCustomer(formData: FormData) {
     .filter((n) => !Number.isNaN(n));
   const password = String(formData.get("password") || "");
   const signedName = String(formData.get("signedName") || "").trim();
+  const guardianRelationship = String(formData.get("guardianRelationship") || "").trim().slice(0, 60) || null;
 
   // Unlike self-signup, admin-added customers have no minimum age check —
   // this is the intended path for enrolling a minor with a guardian present.
@@ -1167,6 +1174,7 @@ export async function createCustomer(formData: FormData) {
   if (invalid) {
     redirect("/admin/customers/new?error=invalid");
   }
+  if (isMinorDob(dob) && !guardianRelationship) redirect("/admin/customers/new?error=guardian");
   const contactError = contactErrorCode({ name, email, phone });
   if (contactError) redirect(`/admin/customers/new?error=${contactError}`);
 
@@ -1184,13 +1192,15 @@ export async function createCustomer(formData: FormData) {
     .insert(userLocations)
     .values(locationIds.map((locationId) => ({ userId: customer.id, locationId })));
 
-  const template = await db.query.waiverTemplate.findFirst({
-    orderBy: [desc(waiverTemplate.version)],
-  });
+  // A minor signs the minor waiver (through a parent/guardian) once the studio has one.
+  const minorTemplate = isMinorDob(dob) ? await currentWaiver("minor") : null;
+  const template = minorTemplate ?? (await currentWaiver("adult"));
   await db.insert(waiverSignatures).values({
     userId: customer.id,
     signedName,
     version: template?.version ?? 1,
+    kind: minorTemplate ? "minor" : "adult",
+    guardianRelationship: minorTemplate ? guardianRelationship : null,
   });
 
   await logAudit({ actorId: admin.userId, actorName: admin.name, action: "create_customer", targetType: "customer", targetId: customer.id, details: { name, email } });
