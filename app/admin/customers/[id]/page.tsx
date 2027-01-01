@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { and, eq, desc, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { locations, users, bookings, packages } from "@/db/schema";
-import { formatDay, formatMoney, formatTime } from "@/lib/utils";
+import { formatDay, formatMoney, formatTime, formatAttendanceSlots } from "@/lib/utils";
 import { getAmountPaidCents } from "@/lib/queries";
 import { deleteCustomer } from "@/app/actions/admin";
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
@@ -116,6 +116,24 @@ export default async function CustomerDetail({
     notStartedYet[0] ??
     customer.memberships[0] ??
     null;
+  // The class days the customer picked at checkout — from the current
+  // package, else the latest one that has them. Shown when no admin note.
+  const pickedSlots = (() => {
+    for (const m of [currentMembership, ...customer.memberships]) {
+      if (!m?.requestedSlots) continue;
+      try {
+        const slots = JSON.parse(m.requestedSlots) as { locationId: number; weekday: number }[];
+        if (Array.isArray(slots) && slots.length > 0) return slots;
+      } catch {
+        /* ignore a malformed value */
+      }
+    }
+    return [];
+  })();
+  const pickedDays =
+    pickedSlots.length > 0
+      ? formatAttendanceSlots(pickedSlots, Object.fromEntries(studios.map((s) => [s.id, s.name])))
+      : null;
   const attendedInPackage = currentMembership
     ? allBookings.filter((b) => attended(b) && b.membershipId === currentMembership.id).length
     : 0;
@@ -270,6 +288,7 @@ export default async function CustomerDetail({
             locationIds: customer.locations.map((l) => l.locationId),
           }}
           studios={studios}
+          pickedDays={pickedDays}
         />
 
         <div className="card p-6">

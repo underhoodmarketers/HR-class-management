@@ -19,9 +19,12 @@ type Customer = {
 export default function EditCustomerCard({
   customer,
   studios,
+  pickedDays,
 }: {
   customer: Customer;
   studios: { id: number; name: string }[];
+  /** The class days picked at checkout, e.g. "Sat @ Frisco, Sun @ Frisco". */
+  pickedDays?: string | null;
 }) {
   const [editing, setEditing] = useState(false);
   const studioNames = studios
@@ -129,7 +132,20 @@ export default function EditCustomerCard({
         <div><dt className="text-ink/40">Phone</dt><dd>{customer.phone || "—"}</dd></div>
         <div><dt className="text-ink/40">Date of birth</dt><dd>{formatDob(customer.dob)}</dd></div>
         <div><dt className="text-ink/40">Preferred studio(s)</dt><dd>{studioNames || "—"}</dd></div>
-        <div><dt className="text-ink/40">Preferred day(s)</dt><dd>{customer.preferredDays || "—"}</dd></div>
+        <div>
+          <dt className="text-ink/40">Preferred day(s)</dt>
+          <dd>
+            {customer.preferredDays ? (
+              customer.preferredDays
+            ) : pickedDays ? (
+              <>
+                {pickedDays} <span className="text-xs text-ink/40">(picked at checkout)</span>
+              </>
+            ) : (
+              "—"
+            )}
+          </dd>
+        </div>
         <div>
           <dt className="text-ink/40">Instagram</dt>
           <dd>
