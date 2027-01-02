@@ -31,7 +31,9 @@ export async function saveReview(formData: FormData) {
   await logAudit({ actorId: me.id, actorName: me.name, action: "save_review", targetType: "review", details: { rating, allowOnWebsite } });
   revalidatePath("/portal/review");
   revalidatePath("/admin/reviews");
-  redirect("/portal/review?saved=1#share");
+  // The sites they ticked "also post on": walked through one by one on the next screen.
+  const postTo = formData.getAll("postTo").map(String).filter((p): p is SharePlatform => SHARE_PLATFORMS.includes(p as SharePlatform));
+  redirect(`/portal/review?saved=1${postTo.length ? `&post=${[...new Set(postTo)].join(",")}` : ""}`);
 }
 
 /** Remembers which "post it there too" button they tapped (shown to staff). */

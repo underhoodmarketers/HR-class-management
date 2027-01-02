@@ -6,7 +6,7 @@ import { requireAccountHolder } from "@/lib/guards";
 import { getSettings } from "@/lib/settings";
 import { REVIEW_MAX, REVIEW_MIN, shareTargets, shortName } from "@/lib/reviews";
 import { saveReview } from "@/app/actions/reviews";
-import ReviewShare from "@/components/ReviewShare";
+import ReviewPostFlow from "@/components/ReviewShare";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ const errors: Record<string, string> = {
   long: `That's a bit long. Please keep it under ${REVIEW_MAX} characters.`,
 };
 
-export default async function ReviewPage({ searchParams }: { searchParams: { saved?: string; error?: string } }) {
+export default async function ReviewPage({ searchParams }: { searchParams: { saved?: string; error?: string; post?: string } }) {
   // Reviews are from the logged-in person, even while booking for a child.
   const session = await requireAccountHolder();
   const [me, mine, settings] = await Promise.all([
@@ -26,6 +26,8 @@ export default async function ReviewPage({ searchParams }: { searchParams: { sav
   ]);
   if (!me) return null;
   const targets = shareTargets(settings);
+  const picked = (searchParams.post ?? "").split(",");
+  const toPost = searchParams.saved ? targets.filter((t) => picked.includes(t.id)) : [];
 
   return (
     <div className="space-y-6">
@@ -41,7 +43,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: { sav
       ) : null}
 
       <form action={saveReview} className="card space-y-4 p-6">
-        <h2 className="font-700">{mine ? "Your review" : "1. Write your review"}</h2>
+        <h2 className="font-700">{mine ? "Your review" : "Write your review"}</h2>
         <fieldset>
           <legend className="label">Your rating</legend>
           {/* Reversed so later siblings are the lower stars: checking or hovering one lights it and those below. */}
@@ -80,19 +82,32 @@ export default async function ReviewPage({ searchParams }: { searchParams: { sav
             Show my review on the {settings.name} website as &ldquo;{shortName(me.name)}&rdquo;.
           </span>
         </label>
+        {targets.length > 0 ? (
+          <fieldset className="rounded-xl border border-ink/10 p-3">
+            <legend className="px-1 text-sm font-semibold">Also post it on (optional)</legend>
+            <div className="flex flex-wrap gap-4">
+              {targets.map((t) => (
+                <label key={t.id} className="flex items-center gap-1.5 text-sm">
+                  <input type="checkbox" name="postTo" value={t.id} className="h-4 w-4 accent-magenta" />
+                  {t.label}
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-ink/40">
+              After you save, we&apos;ll guide you through each one: sign in there with your own account and post it. We never post for you.
+            </p>
+          </fieldset>
+        ) : null}
         <button className="btn-primary w-full">{mine ? "Update my review" : "Save my review"}</button>
       </form>
 
-      {mine && targets.length > 0 ? (
+      {mine && toPost.length > 0 ? (
         <section id="share" className="card space-y-4 p-6">
           <div>
-            <h2 className="font-700">2. Post it there too (optional)</h2>
-            <p className="text-sm text-ink/50">
-              {searchParams.saved ? "Thank you! 💛 " : ""}
-              Reviews help new dancers find us. Tap a button: we copy your review, open that site, and you paste and post it.
-            </p>
+            <h2 className="font-700">Thank you! 💛 Now let&apos;s post it</h2>
+            <p className="text-sm text-ink/50">Your review is saved. Here are the places you picked, one at a time.</p>
           </div>
-          <ReviewShare text={mine.body} targets={targets} shared={mine.sharedTo} />
+          <ReviewPostFlow text={mine.body} targets={toPost} />
         </section>
       ) : mine && searchParams.saved ? (
         <p className="rounded-2xl border border-magenta/20 bg-blush/40 p-4 text-sm text-magenta-deep">Thank you for your review! 💛</p>
