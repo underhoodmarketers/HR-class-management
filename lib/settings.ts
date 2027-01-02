@@ -32,6 +32,10 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   gympassEnabled: false,
   cardPaymentsEnabled: true,
   cardFeeToCustomer: true,
+  googleReviewUrl: null,
+  facebookReviewUrl: null,
+  yelpUrl: null,
+  instagramHandle: null,
   updatedAt: new Date(0),
 };
 

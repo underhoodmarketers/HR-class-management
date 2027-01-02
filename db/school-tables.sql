@@ -234,6 +234,21 @@ CREATE TABLE IF NOT EXISTS "referrals" (
 	"resolved_at" timestamp with time zone
 );
 --> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "reviews" (
+	"id" serial PRIMARY KEY NOT NULL,
+	"user_id" integer NOT NULL,
+	"rating" integer NOT NULL,
+	"body" text NOT NULL,
+	"display_name" varchar(80) NOT NULL,
+	"allow_on_website" boolean DEFAULT true NOT NULL,
+	"hidden" boolean DEFAULT false NOT NULL,
+	"hidden_reason" varchar(200),
+	"shared_to" text[] DEFAULT '{}' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "reviews_user_id_unique" UNIQUE("user_id")
+);
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "signup_attempts" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"ip" varchar(64) NOT NULL,
@@ -261,6 +276,10 @@ CREATE TABLE IF NOT EXISTS "studio_settings" (
 	"gympass_enabled" boolean DEFAULT false NOT NULL,
 	"card_payments_enabled" boolean DEFAULT true NOT NULL,
 	"card_fee_to_customer" boolean DEFAULT true NOT NULL,
+	"google_review_url" text,
+	"facebook_review_url" text,
+	"yelp_url" text,
+	"instagram_handle" varchar(60),
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -541,6 +560,12 @@ END $$;
 --> statement-breakpoint
 DO $$ BEGIN
  ALTER TABLE "referrals" ADD CONSTRAINT "referrals_membership_id_memberships_id_fk" FOREIGN KEY ("membership_id") REFERENCES "memberships"("id") ON DELETE set null ON UPDATE no action;
+EXCEPTION
+ WHEN duplicate_object THEN null;
+END $$;
+--> statement-breakpoint
+DO $$ BEGIN
+ ALTER TABLE "reviews" ADD CONSTRAINT "reviews_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE cascade ON UPDATE no action;
 EXCEPTION
  WHEN duplicate_object THEN null;
 END $$;

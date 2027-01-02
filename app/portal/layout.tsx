@@ -20,6 +20,7 @@ const nav = [
   { href: "/portal/packages", label: "Packages" },
   { href: "/portal/bookings", label: "My classes" },
   { href: "/portal/leaderboard", label: "Leaderboard" },
+  { href: "/portal/review", label: "Review us" },
   { href: "/portal/profile", label: "Profile" },
 ];
 

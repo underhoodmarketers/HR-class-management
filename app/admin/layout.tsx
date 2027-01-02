@@ -17,6 +17,7 @@ const nav = [
   { href: "/admin/leaderboard", label: "Leaderboard" },
   { href: "/admin/locations", label: "Studios & class types" },
   { href: "/admin/waiver", label: "Waiver" },
+  { href: "/admin/reviews", label: "Reviews" },
   { href: "/admin/location-finances", label: "Finances", newTab: true },
   { href: "/admin/settings", label: "Settings" },
   { href: "/admin/logs", label: "Logs" },

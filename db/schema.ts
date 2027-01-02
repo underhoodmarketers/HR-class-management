@@ -49,6 +49,11 @@ export const studioSettings = pgTable("studio_settings", {
   cardPaymentsEnabled: boolean("card_payments_enabled").notNull().default(true),
   // Adds a "card processing fee" line at checkout (see stripeFeeCents).
   cardFeeToCustomer: boolean("card_fee_to_customer").notNull().default(true),
+  // Where the portal's review page asks customers to post their review too.
+  googleReviewUrl: text("google_review_url"),
+  facebookReviewUrl: text("facebook_review_url"),
+  yelpUrl: text("yelp_url"),
+  instagramHandle: varchar("instagram_handle", { length: 60 }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -408,6 +413,32 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
   usedAt: timestamp("used_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ---------- Customer reviews ----------
+// One per customer (editable). Shown on the public website when they allow
+// it, whatever the rating; staff can hide one only for its content
+// (offensive, personal details, not about the studio), with a reason.
+export const reviews = pgTable("reviews", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
+  rating: integer("rating").notNull(), // 1–5
+  body: text("body").notNull(),
+  displayName: varchar("display_name", { length: 80 }).notNull(), // e.g. "Priya S."
+  allowOnWebsite: boolean("allow_on_website").notNull().default(true),
+  hidden: boolean("hidden").notNull().default(false),
+  hiddenReason: varchar("hidden_reason", { length: 200 }),
+  // Which "post it there too" buttons they tapped: google, facebook, yelp, instagram.
+  sharedTo: text("shared_to").array().notNull().default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const reviewsRelations = relations(reviews, ({ one }) => ({
+  user: one(users, { fields: [reviews.userId], references: [users.id] }),
+}));
 
 // ---------- Waiver template + signatures ----------
 export const waiverTemplate = pgTable("waiver_template", {
