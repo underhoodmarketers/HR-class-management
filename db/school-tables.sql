@@ -239,6 +239,8 @@ CREATE TABLE IF NOT EXISTS "reviews" (
 	"user_id" integer NOT NULL,
 	"rating" integer NOT NULL,
 	"body" text NOT NULL,
+	"energy" text,
+	"instructor" text,
 	"display_name" varchar(80) NOT NULL,
 	"allow_on_website" boolean DEFAULT true NOT NULL,
 	"hidden" boolean DEFAULT false NOT NULL,

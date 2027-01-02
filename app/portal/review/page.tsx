@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { reviews, users } from "@/db/schema";
 import { requireAccountHolder } from "@/lib/guards";
 import { getSettings } from "@/lib/settings";
-import { REVIEW_MAX, REVIEW_MIN, shareTargets, shortName } from "@/lib/reviews";
+import { EXTRA_MAX, REVIEW_MAX, REVIEW_MIN, fullReviewText, shareTargets, shortName } from "@/lib/reviews";
 import ReviewForm from "@/components/ReviewForm";
 import ReviewPostFlow from "@/components/ReviewShare";
 
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 const errors: Record<string, string> = {
   rating: "Pick a star rating.",
   short: `Tell us a little more (at least ${REVIEW_MIN} characters).`,
-  long: `That's a bit long. Please keep it under ${REVIEW_MAX} characters.`,
+  long: `That's a bit long. Please keep your answers a little shorter.`,
 };
 
 export default async function ReviewPage({ searchParams }: { searchParams: { saved?: string; error?: string; post?: string } }) {
@@ -40,11 +40,12 @@ export default async function ReviewPage({ searchParams }: { searchParams: { sav
       ) : null}
 
       <ReviewForm
-        initial={mine ? { rating: mine.rating, body: mine.body, allowOnWebsite: mine.allowOnWebsite } : null}
+        initial={mine ? { rating: mine.rating, body: mine.body, energy: mine.energy, instructor: mine.instructor, allowOnWebsite: mine.allowOnWebsite } : null}
         shortName={shortName(me.name)}
         targets={targets}
         minLength={REVIEW_MIN}
         maxLength={REVIEW_MAX}
+        extraMax={EXTRA_MAX}
       />
 
       {mine && toPost.length > 0 ? (
@@ -52,7 +53,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: { sav
           <div>
             <h2 className="font-700">Thank you! 💛</h2>
           </div>
-          <ReviewPostFlow text={mine.body} targets={toPost} />
+          <ReviewPostFlow text={fullReviewText(mine)} targets={toPost} />
         </section>
       ) : mine && searchParams.saved ? (
         <p className="rounded-2xl border border-magenta/20 bg-blush/40 p-4 text-sm text-magenta-deep">Thank you for your review! 💛</p>

@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS "reviews" (
   "created_at" timestamptz NOT NULL DEFAULT now(),
   "updated_at" timestamptz NOT NULL DEFAULT now()
 );
+-- Answers to the two extra questions (joined with body into the posted review).
+ALTER TABLE "reviews" ADD COLUMN IF NOT EXISTS "energy" text;
+ALTER TABLE "reviews" ADD COLUMN IF NOT EXISTS "instructor" text;
 ALTER TABLE "studio_settings" ADD COLUMN IF NOT EXISTS "google_review_url" text;
 ALTER TABLE "studio_settings" ADD COLUMN IF NOT EXISTS "facebook_review_url" text;
 ALTER TABLE "studio_settings" ADD COLUMN IF NOT EXISTS "yelp_url" text;

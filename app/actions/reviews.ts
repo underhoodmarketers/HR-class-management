@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { reviews, studioSettings, users } from "@/db/schema";
 import { requireAccountHolder, requireAdmin } from "@/lib/guards";
 import { logAudit } from "@/lib/logging";
-import { REVIEW_MAX, REVIEW_MIN, SHARE_PLATFORMS, cleanHandle, safeUrl, shortName, type SharePlatform } from "@/lib/reviews";
+import { EXTRA_MAX, REVIEW_MAX, REVIEW_MIN, SHARE_PLATFORMS, cleanHandle, safeUrl, shortName, type SharePlatform } from "@/lib/reviews";
 
 /** A customer writes (or updates) their one review. Always the logged-in person, never a child. */
 export async function saveReview(formData: FormData) {
@@ -18,12 +18,15 @@ export async function saveReview(formData: FormData) {
 
   const rating = Number(formData.get("rating"));
   const body = String(formData.get("body") || "").trim().replace(/\r\n/g, "\n");
+  const energy = String(formData.get("energy") || "").trim().replace(/\r\n/g, "\n") || null;
+  const instructor = String(formData.get("instructor") || "").trim().replace(/\r\n/g, "\n") || null;
   const allowOnWebsite = formData.get("allowOnWebsite") === "on";
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) redirect("/portal/review?error=rating");
   if (body.length < REVIEW_MIN) redirect("/portal/review?error=short");
   if (body.length > REVIEW_MAX) redirect("/portal/review?error=long");
+  if ((energy?.length ?? 0) > EXTRA_MAX || (instructor?.length ?? 0) > EXTRA_MAX) redirect("/portal/review?error=long");
 
-  const values = { rating, body, allowOnWebsite, displayName: shortName(me.name), updatedAt: new Date() };
+  const values = { rating, body, energy, instructor, allowOnWebsite, displayName: shortName(me.name), updatedAt: new Date() };
   await db
     .insert(reviews)
     .values({ userId: me.id, ...values })

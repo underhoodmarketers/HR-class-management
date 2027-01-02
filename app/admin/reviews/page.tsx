@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/guards";
 import { getSettings } from "@/lib/settings";
 import { formatDay } from "@/lib/utils";
 import { saveReviewLinks, setReviewHidden } from "@/app/actions/reviews";
+import { fullReviewText } from "@/lib/reviews";
 
 export const dynamic = "force-dynamic";
 
@@ -97,7 +98,7 @@ export default async function AdminReviews({ searchParams }: { searchParams: { e
                   {r.hidden ? `Hidden: ${r.hiddenReason}` : r.allowOnWebsite ? "On website" : "Not for website (customer's choice)"}
                 </span>
               </div>
-              <p className="whitespace-pre-line text-sm text-ink/80">{r.body}</p>
+              <p className="whitespace-pre-line text-sm text-ink/80">{fullReviewText(r)}</p>
               {r.sharedTo.length ? <p className="text-xs text-ink/40">Opened: {r.sharedTo.join(", ")}</p> : null}
               {r.allowOnWebsite ? (
                 <form action={setReviewHidden} className="flex flex-wrap gap-2">

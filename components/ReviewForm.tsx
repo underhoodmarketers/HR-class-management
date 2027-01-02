@@ -26,17 +26,19 @@ export default function ReviewForm({
   targets,
   minLength,
   maxLength,
+  extraMax,
 }: {
-  initial: { rating: number; body: string; allowOnWebsite: boolean } | null;
+  initial: { rating: number; body: string; energy: string | null; instructor: string | null; allowOnWebsite: boolean } | null;
   shortName: string;
   targets: PostTarget[];
   minLength: number;
   maxLength: number;
+  extraMax: number;
 }) {
   const [rating, setRating] = useState(initial?.rating ?? 0);
   const [hover, setHover] = useState(0);
   const [picked, setPicked] = useState<string[]>([]);
-  const body = useRef<HTMLTextAreaElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const shown = hover || rating;
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -45,13 +47,16 @@ export default function ReviewForm({
     sessionStorage.removeItem(OPENED_KEY);
     if (first?.url) {
       window.open(first.url, "_blank", "noopener");
-      navigator.clipboard.writeText(copyTextFor(first, body.current?.value.trim() ?? "")).catch(() => {});
+      // The same joined text the website shows: one paragraph per answer.
+      const f = new FormData(e.currentTarget);
+      const text = ["body", "energy", "instructor"].map((k) => String(f.get(k) ?? "").trim()).filter(Boolean).join("\n\n");
+      navigator.clipboard.writeText(copyTextFor(first, text)).catch(() => {});
       sessionStorage.setItem(OPENED_KEY, first.id);
     }
   }
 
   return (
-    <form action={saveReview} onSubmit={onSubmit} className="card space-y-5 p-6">
+    <form ref={form} action={saveReview} onSubmit={onSubmit} className="card space-y-5 p-6">
       <div>
         <div className="flex items-center gap-3" onMouseLeave={() => setHover(0)}>
           <div className="flex gap-1 text-4xl" role="radiogroup" aria-label="Your rating">
@@ -76,18 +81,36 @@ export default function ReviewForm({
         <input type="hidden" name="rating" value={rating || ""} />
       </div>
 
-      <textarea
-        ref={body}
-        name="body"
-        rows={4}
-        required
-        minLength={minLength}
-        maxLength={maxLength}
-        defaultValue={initial?.body ?? ""}
-        placeholder="What do you love about class?"
-        className="input text-base"
-        aria-label="Your review"
-      />
+      <div className="space-y-4">
+        <Question
+          name="body"
+          label="What do you love about class?"
+          placeholder="The songs, the workout, how you feel after…"
+          rows={5}
+          required
+          minLength={minLength}
+          maxLength={maxLength}
+          defaultValue={initial?.body}
+        />
+        <Question
+          name="energy"
+          label="How's the class energy?"
+          placeholder="The vibe in the room, the music, the people…"
+          rows={3}
+          maxLength={extraMax}
+          defaultValue={initial?.energy}
+          optional
+        />
+        <Question
+          name="instructor"
+          label="What do you think of your instructor?"
+          placeholder="How they teach, encourage, break down the moves…"
+          rows={3}
+          maxLength={extraMax}
+          defaultValue={initial?.instructor}
+          optional
+        />
+      </div>
 
       {targets.length > 0 ? (
         <div>
@@ -133,5 +156,49 @@ export default function ReviewForm({
         </p>
       ) : null}
     </form>
+  );
+}
+
+function Question({
+  name,
+  label,
+  placeholder,
+  rows,
+  required,
+  minLength,
+  maxLength,
+  defaultValue,
+  optional,
+}: {
+  name: string;
+  label: string;
+  placeholder: string;
+  rows: number;
+  required?: boolean;
+  minLength?: number;
+  maxLength: number;
+  defaultValue?: string | null;
+  optional?: boolean;
+}) {
+  const [len, setLen] = useState((defaultValue ?? "").length);
+  return (
+    <div>
+      <label htmlFor={`q-${name}`} className="mb-1 block text-sm font-semibold text-ink/80">
+        {label} {optional ? <span className="font-400 text-ink/40">(optional)</span> : null}
+      </label>
+      <textarea
+        id={`q-${name}`}
+        name={name}
+        rows={rows}
+        required={required}
+        minLength={minLength}
+        maxLength={maxLength}
+        defaultValue={defaultValue ?? ""}
+        placeholder={placeholder}
+        onChange={(e) => setLen(e.target.value.length)}
+        className="input text-base"
+      />
+      {len > maxLength * 0.8 ? <p className="mt-1 text-right text-xs text-ink/40">{len}/{maxLength}</p> : null}
+    </div>
   );
 }

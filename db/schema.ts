@@ -425,7 +425,9 @@ export const reviews = pgTable("reviews", {
     .unique()
     .references(() => users.id, { onDelete: "cascade" }),
   rating: integer("rating").notNull(), // 1–5
-  body: text("body").notNull(),
+  body: text("body").notNull(), // "What do you love about class?"
+  energy: text("energy"), // "How's the class energy?"
+  instructor: text("instructor"), // "What do you think of your instructor?"
   displayName: varchar("display_name", { length: 80 }).notNull(), // e.g. "Priya S."
   allowOnWebsite: boolean("allow_on_website").notNull().default(true),
   hidden: boolean("hidden").notNull().default(false),

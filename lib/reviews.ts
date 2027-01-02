@@ -5,7 +5,14 @@ import { reviews } from "@/db/schema";
 import type { StudioSettings } from "@/db/schema";
 
 export const REVIEW_MIN = 10;
-export const REVIEW_MAX = 1500;
+export const REVIEW_MAX = 2500; // the main answer
+export const EXTRA_MAX = 1200; // each extra question
+// Google allows about 4,000 characters, so the joined review always fits.
+
+/** The three answers as one review, one paragraph each (what's shown and posted). */
+export function fullReviewText(r: { body: string; energy?: string | null; instructor?: string | null }): string {
+  return [r.body, r.energy, r.instructor].map((p) => (p ?? "").trim()).filter(Boolean).join("\n\n");
+}
 export const SHARE_PLATFORMS = ["google", "facebook", "yelp", "instagram"] as const;
 export type SharePlatform = (typeof SHARE_PLATFORMS)[number];
 
@@ -51,5 +58,5 @@ export async function publicReviews(limit = 30) {
     orderBy: [desc(reviews.createdAt)],
     limit,
   });
-  return rows.map((r) => ({ name: r.displayName, rating: r.rating, text: r.body, date: r.createdAt.toISOString().slice(0, 10) }));
+  return rows.map((r) => ({ name: r.displayName, rating: r.rating, text: fullReviewText(r), date: r.createdAt.toISOString().slice(0, 10) }));
 }
