@@ -5,12 +5,12 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users, userLocations } from "@/db/schema";
-import { requireUser } from "@/lib/guards";
+import { requireAccountHolder } from "@/lib/guards";
 import { createSession } from "@/lib/auth";
 import { contactErrorCode, formatPhone } from "@/lib/contact";
 
 export async function updateProfile(formData: FormData) {
-  const session = await requireUser();
+  const session = await requireAccountHolder();
   const name = String(formData.get("name") || "").trim();
   const email = String(formData.get("email") || "").trim().toLowerCase();
   const phone = String(formData.get("phone") || "").trim();

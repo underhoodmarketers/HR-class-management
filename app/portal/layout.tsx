@@ -8,6 +8,8 @@ import { requireUser } from "@/lib/guards";
 import { logoutAction } from "@/app/actions/auth";
 import MobileNav from "@/components/MobileNav";
 import WaiverGateModal from "@/components/WaiverGateModal";
+import FamilySwitcher from "@/components/FamilySwitcher";
+import { familyMembersOf } from "@/lib/family";
 import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +29,7 @@ export default async function PortalLayout({
   children: React.ReactNode;
 }) {
   const session = await requireUser();
+  const family = session.role === "customer" ? await familyMembersOf(session.accountUserId) : [];
 
   // Waiver is a customer-only requirement (not applicable to staff who
   // happen to browse into /portal). Missing entirely, or signed against an
@@ -82,7 +85,22 @@ export default async function PortalLayout({
         </div>
       </header>
       <main className="mx-auto max-w-4xl px-5 py-8">
-        <p className="mb-6 text-sm text-ink/40">Hi, {session.name.split(" ")[0]} 👋</p>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-ink/40">Hi, {session.accountName.split(" ")[0]} 👋</p>
+          {family.length > 0 ? (
+            <FamilySwitcher
+              me={session.accountName.split(" ")[0]}
+              members={family.map((f) => ({ id: f.id, name: f.name }))}
+              currentId={session.familyMemberId}
+            />
+          ) : null}
+        </div>
+        {session.familyMemberId ? (
+          <p className="mb-6 rounded-2xl border border-magenta/15 bg-blush/40 px-4 py-3 text-sm text-magenta-deep">
+            You&apos;re booking for <strong>{session.name}</strong>: the packages, classes and payments on these
+            pages are theirs. Switch back to yourself with &ldquo;Booking for&rdquo; above.
+          </p>
+        ) : null}
         {children}
       </main>
       {waiverGate ? <WaiverGateModal waiverTitle={waiverGate.title} waiverBody={waiverGate.body} minor={waiverGate.minor} /> : null}

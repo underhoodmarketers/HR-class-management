@@ -59,7 +59,11 @@ export async function getFilteredCustomers(filters: CustomerFilters) {
   // The most recent membership regardless of status, so a pending or
   // expired one still shows its dates — "active" tracks whether it's
   // actually in effect right now, for the badge and the filter.
+  // Family members (children on a parent's account) show their parent's
+  // email, so staff can reach them and search by the parent's address.
+  const byId = new Map(customers.map((c) => [c.id, c]));
   const withCurrent = customers.map((c) => {
+    const parent = c.parentUserId ? byId.get(c.parentUserId) ?? null : null;
     const current = c.memberships[0] ?? null;
     const isActive = current?.status === "active" && current.endsAt > now;
     const studioNames = c.locations.map((l) => l.location.name).join(", ");
@@ -68,7 +72,15 @@ export async function getFilteredCustomers(filters: CustomerFilters) {
     const promoCodesUsed = [
       ...new Set(c.promoRedemptions.map((r) => r.promoCode?.code).filter((code): code is string => Boolean(code))),
     ].join(", ");
-    return { ...c, current, isActive, studioNames, promoCodesUsed };
+    return {
+      ...c,
+      email: parent ? parent.email : c.email,
+      parentName: parent?.name ?? null,
+      current,
+      isActive,
+      studioNames,
+      promoCodesUsed,
+    };
   });
 
   let filtered = withCurrent.filter((c) => {

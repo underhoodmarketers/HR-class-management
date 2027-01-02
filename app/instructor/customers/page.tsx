@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { shownEmail } from "@/lib/contact";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { instructorLocations, users } from "@/db/schema";
@@ -172,7 +173,7 @@ export default async function InstructorCustomersPage({
                   <tr key={c.id}>
                     <td className="px-5 py-3 font-medium">{c.name}</td>
                     <td className="px-5 py-3 text-ink/60">
-                      <div>{c.email}</div>
+                      <div>{shownEmail(c.email)}</div>
                       <div className="text-xs text-ink/40">{c.phone || "—"}</div>
                     </td>
                     <td className="px-5 py-3 text-ink/60">

@@ -1,7 +1,12 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { locations, users } from "@/db/schema";
-import { requireUser } from "@/lib/guards";
+import { requireAccountHolder } from "@/lib/guards";
+import FamilyCard from "@/components/FamilyCard";
+import { familyMembersOf } from "@/lib/family";
+import { currentWaiver } from "@/lib/waiver";
+import { userLocations } from "@/db/schema";
+import { inArray } from "drizzle-orm";
 import { formatDay, isBirthdayToday } from "@/lib/utils";
 import EditProfileCard from "@/components/EditProfileCard";
 import ChangePasswordCard from "@/components/ChangePasswordCard";
@@ -24,9 +29,10 @@ const pwErrorMessages: Record<string, string> = {
 export default async function ProfilePage({
   searchParams,
 }: {
-  searchParams: { updated?: string; error?: string; pwerror?: string; pwupdated?: string };
+  searchParams: { updated?: string; error?: string; pwerror?: string; pwupdated?: string; family?: string; familyError?: string };
 }) {
-  const session = await requireUser();
+  // Always the logged-in person's own profile, even while booking for a child.
+  const session = await requireAccountHolder();
 
   const [profile, studios] = await Promise.all([
     db.query.users.findFirst({
@@ -39,6 +45,13 @@ export default async function ProfilePage({
       .where(and(eq(locations.active, true), isNull(locations.archivedAt))),
   ]);
   if (!profile) return null;
+  const isParentAccount = profile.role === "customer" && !profile.parentUserId;
+  const [kids, minorWaiver] = isParentAccount
+    ? await Promise.all([familyMembersOf(profile.id), currentWaiver("minor")])
+    : [[], null];
+  const kidLocations = kids.length
+    ? await db.query.userLocations.findMany({ where: inArray(userLocations.userId, kids.map((k) => k.id)) })
+    : [];
 
   const banner =
     searchParams.error && errorMessages[searchParams.error]
@@ -107,6 +120,21 @@ export default async function ProfilePage({
         }}
         studios={studios}
       />
+
+      {isParentAccount ? (
+        <FamilyCard
+          members={kids.map((k) => ({
+            id: k.id,
+            name: k.name,
+            dob: k.dob,
+            locationIds: kidLocations.filter((l) => l.userId === k.id).map((l) => l.locationId),
+          }))}
+          studios={studios}
+          minorWaiver={minorWaiver ? { title: minorWaiver.title, body: minorWaiver.body } : null}
+          error={searchParams.familyError}
+          notice={searchParams.family}
+        />
+      ) : null}
 
       <ChangePasswordCard redirectTo="/portal/profile" />
     </div>

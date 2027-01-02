@@ -10,6 +10,7 @@ import {
   primaryKey,
   index,
   uniqueIndex,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
@@ -103,6 +104,11 @@ export const users = pgTable("users", {
   // Instructors only: their own pay per class held, in cents. Null = the
   // school's default (studioSettings.instructorRateCents).
   payRateCents: integer("pay_rate_cents"),
+  // Family members: a child added by a parent from their own account. Set =
+  // this customer has no login of their own (a placeholder @family.invalid
+  // email, see lib/family.ts); the parent books, pays and signs for them,
+  // and emails about them go to the parent.
+  parentUserId: integer("parent_user_id").references((): AnyPgColumn => users.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

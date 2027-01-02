@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { shownEmail } from "@/lib/contact";
 import { sendAdminBulkEmail } from "@/app/actions/admin";
 import { SubmitButton } from "./SubmitButton";
 
 type CustomerOption = { id: number; name: string; email: string };
 
 const ONE_CUSTOMER = "one";
-const optionLabel = (c: CustomerOption) => `${c.name} — ${c.email}`;
+const optionLabel = (c: CustomerOption) => `${c.name} — ${shownEmail(c.email)}`;
 
 export default function AdminBulkEmailForm({
   studios,
@@ -50,7 +51,7 @@ export default function AdminBulkEmailForm({
           e.preventDefault();
           return;
         }
-        const who = isOne && picked ? `${picked.name} (${picked.email})` : recipientText;
+        const who = isOne && picked ? `${picked.name} (${shownEmail(picked.email)})` : recipientText;
         if (!confirm(`Send this email to ${who}? This can't be undone.`)) {
           e.preventDefault();
         }

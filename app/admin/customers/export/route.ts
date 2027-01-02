@@ -6,6 +6,7 @@ import { formatDay } from "@/lib/utils";
 
 const COLUMNS = [
   "Name",
+  "Parent (family account)",
   "Email",
   "Phone",
   "Date of birth",
@@ -32,6 +33,7 @@ export async function GET(req: NextRequest) {
 
   const rows = filtered.map((c) => ({
     Name: c.name,
+    "Parent (family account)": c.parentName ?? "",
     Email: c.email,
     Phone: c.phone ?? "",
     "Date of birth": c.dob ?? "",

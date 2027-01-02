@@ -159,6 +159,7 @@ export default async function CustomersPage({
                   >
                     {c.name}
                   </Link>
+                  {c.parentName ? <div className="text-xs text-ink/40">Child of {c.parentName}</div> : null}
                 </td>
                 <td className="px-5 py-3 text-ink/60">
                   <div>{c.email}</div>

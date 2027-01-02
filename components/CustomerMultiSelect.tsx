@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { shownEmail } from "@/lib/contact";
 
 export default function CustomerMultiSelect({
   customers,
@@ -68,7 +69,7 @@ export default function CustomerMultiSelect({
                 onChange={() => toggle(c.id)}
               />
               <span className="flex-1">{c.name}</span>
-              <span className="text-xs text-ink/40">{c.email}</span>
+              <span className="text-xs text-ink/40">{shownEmail(c.email)}</span>
             </label>
           ))
         )}

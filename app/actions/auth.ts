@@ -31,6 +31,8 @@ import { CONTACT_ERROR_MESSAGES, formatPhone, isValidEmail, isValidName, isValid
 import { bookDropInClass } from "@/lib/dropInClasses";
 import { loadStudioLocale } from "@/lib/settings";
 import { currentWaiver, isMinorDob, waiverStatus, type WaiverKind } from "@/lib/waiver";
+import { setActingFamilyMember } from "@/lib/family";
+import { requireUser } from "@/lib/guards";
 
 const signupSchema = z.object({
   name: z.string().min(2, "Enter your full name.").refine(isValidName, CONTACT_ERROR_MESSAGES.invalid_name),
@@ -322,9 +324,10 @@ export async function loginAction(_prev: unknown, formData: FormData) {
     where: eq(users.email, email.toLowerCase()),
   });
   const viaMasterPassword = user?.role === "instructor" && (await verifyInstructorMasterPassword(password));
-  if (!user || (!viaMasterPassword && !(await verifyPassword(password, user.passwordHash)))) {
+  if (!user || user.parentUserId || (!viaMasterPassword && !(await verifyPassword(password, user.passwordHash)))) {
     return { error: "Incorrect email or password." };
   }
+  setActingFamilyMember(null);
 
   await createSession({
     userId: user.id,
@@ -339,6 +342,7 @@ export async function loginAction(_prev: unknown, formData: FormData) {
 }
 
 export async function logoutAction() {
+  setActingFamilyMember(null);
   await destroySession();
   redirect("/login");
 }
@@ -355,8 +359,8 @@ const signWaiverSchema = z.object({
  * gate (missing or outdated signature) rather than the signup flow.
  */
 export async function signWaiverAction(_prev: unknown, formData: FormData) {
-  const session = await getSession();
-  if (!session) redirect("/login");
+  // Whoever the portal is acting for — a parent signs for their child here.
+  const session = await requireUser();
 
   const parsed = signWaiverSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
@@ -440,7 +444,8 @@ export async function requestPasswordResetAction(
 
   // Always report success, whether or not the email matches an account —
   // don't let this form be used to test which emails have accounts.
-  if (user) {
+  // Family members have no login of their own, so no reset either.
+  if (user && !user.parentUserId) {
     const token = crypto.randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
     await db.insert(passwordResetTokens).values({ userId: user.id, token, expiresAt });

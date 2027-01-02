@@ -20,11 +20,14 @@ export default function EditCustomerCard({
   customer,
   studios,
   pickedDays,
+  parentEmail,
 }: {
   customer: Customer;
   studios: { id: number; name: string }[];
   /** The class days picked at checkout, e.g. "Sat @ Frisco, Sun @ Frisco". */
   pickedDays?: string | null;
+  /** Set for a child on a parent's account: they have no email of their own. */
+  parentEmail?: string | null;
 }) {
   const [editing, setEditing] = useState(false);
   const studioNames = studios
@@ -51,10 +54,18 @@ export default function EditCustomerCard({
             <label className="label">Full name</label>
             <input name="name" defaultValue={customer.name} required className="input" />
           </div>
-          <div>
-            <label className="label">Email</label>
-            <input name="email" type="email" defaultValue={customer.email} required className="input" />
-          </div>
+          {parentEmail ? (
+            <div>
+              <label className="label">Email</label>
+              <input type="hidden" name="email" value={customer.email} />
+              <p className="text-sm text-ink/60">{parentEmail} (parent, change it on the parent&apos;s page)</p>
+            </div>
+          ) : (
+            <div>
+              <label className="label">Email</label>
+              <input name="email" type="email" defaultValue={customer.email} required className="input" />
+            </div>
+          )}
           <div>
             <label className="label">Phone</label>
             <input name="phone" type="tel"
@@ -128,7 +139,7 @@ export default function EditCustomerCard({
         </button>
       </div>
       <dl className="space-y-2 text-sm">
-        <div><dt className="text-ink/40">Email</dt><dd>{customer.email}</dd></div>
+        <div><dt className="text-ink/40">Email</dt><dd>{parentEmail ? `${parentEmail} (parent)` : customer.email}</dd></div>
         <div><dt className="text-ink/40">Phone</dt><dd>{customer.phone || "—"}</dd></div>
         <div><dt className="text-ink/40">Date of birth</dt><dd>{formatDob(customer.dob)}</dd></div>
         <div><dt className="text-ink/40">Preferred studio(s)</dt><dd>{studioNames || "—"}</dd></div>

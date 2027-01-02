@@ -97,3 +97,8 @@ export const CONTACT_ERROR_MESSAGES = {
   invalid_phone:
     "Enter a 10-digit phone number, e.g. (469) 555-0123 (or + and the country code for an international number) — not an email or a partial number.",
 } as const;
+
+/** A child on a parent's account has a placeholder email (see lib/family.ts); show that plainly. */
+export function shownEmail(email: string): string {
+  return email.toLowerCase().endsWith("@family.invalid") ? "child · emails go to parent" : email;
+}

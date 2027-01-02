@@ -3,6 +3,7 @@ import { Resend } from "resend";
 import { getSettings } from "./settings";
 import { currentSchool, isHomeSchool } from "./tenant";
 import { formatMoney } from "./utils";
+import { deliverableAddresses } from "./family";
 
 /**
  * Who emails come from, per the school's settings. The sending address must
@@ -26,7 +27,30 @@ export async function studioSender() {
 }
 
 // Instantiated lazily so the app can boot without Resend configured yet.
-const resend = new Resend(process.env.RESEND_API_KEY || "re_placeholder");
+const resendClient = new Resend(process.env.RESEND_API_KEY || "re_placeholder");
+
+type SendOptions = Parameters<typeof resendClient.emails.send>[0];
+const asList = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
+
+/**
+ * Every email goes through here: a family member's placeholder address
+ * (lib/family.ts) is swapped for their parent's, so mail about a child
+ * reaches the parent. Nothing is sent if no real address is left.
+ */
+const resend = {
+  emails: {
+    async send(opts: SendOptions) {
+      const to = await deliverableAddresses(asList(opts.to as string | string[]));
+      const bcc = await deliverableAddresses(asList(opts.bcc as string | string[] | undefined));
+      if (to.length === 0 && bcc.length === 0) return { data: null, error: null };
+      return resendClient.emails.send({
+        ...opts,
+        to: to.length ? to : (opts.from as string),
+        ...(bcc.length ? { bcc } : { bcc: undefined }),
+      } as SendOptions);
+    },
+  },
+};
 
 export function emailConfigured() {
   return Boolean(process.env.RESEND_API_KEY);

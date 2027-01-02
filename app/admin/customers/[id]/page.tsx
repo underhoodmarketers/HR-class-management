@@ -75,6 +75,13 @@ export default async function CustomerDetail({
     db.select().from(packages),
   ]);
   if (!customer || customer.role !== "customer") notFound();
+  // Family: a child on a parent's account, or a parent with children.
+  const [familyParent, familyChildren] = await Promise.all([
+    customer.parentUserId
+      ? db.query.users.findFirst({ where: eq(users.id, customer.parentUserId), columns: { id: true, name: true, email: true } })
+      : Promise.resolve(undefined),
+    db.query.users.findMany({ where: eq(users.parentUserId, customer.id), columns: { id: true, name: true, dob: true } }),
+  ]);
 
   const now = new Date();
   const referralSummary = await getReferralSummary(customer.id);
@@ -226,6 +233,31 @@ export default async function CustomerDetail({
               </span>
             ) : null}
           </p>
+          {familyParent || familyChildren.length > 0 ? (
+            <p className="mt-1 text-sm text-ink/50">
+              {familyParent ? (
+                <>
+                  Child on{" "}
+                  <Link href={`/admin/customers/${familyParent.id}`} className="text-magenta-deep hover:underline">
+                    {familyParent.name}
+                  </Link>
+                  &apos;s account. They book, pay and get the emails.
+                </>
+              ) : (
+                <>
+                  Family:{" "}
+                  {familyChildren.map((k, i) => (
+                    <span key={k.id}>
+                      {i > 0 ? ", " : null}
+                      <Link href={`/admin/customers/${k.id}`} className="text-magenta-deep hover:underline">
+                        {k.name}
+                      </Link>
+                    </span>
+                  ))}
+                </>
+              )}
+            </p>
+          ) : null}
           {referralSummary.referredBy || referralSummary.referred.length > 0 ? (
             <p className="mt-1 text-sm text-ink/50">
               {referralSummary.referredBy ? (
@@ -289,6 +321,7 @@ export default async function CustomerDetail({
           }}
           studios={studios}
           pickedDays={pickedDays}
+          parentEmail={familyParent?.email ?? null}
         />
 
         <div className="card p-6">
