@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { reviews } from "@/db/schema";
 import type { StudioSettings } from "@/db/schema";
 
-export const REVIEW_MIN = 20;
+export const REVIEW_MIN = 10;
 export const REVIEW_MAX = 1500;
 export const SHARE_PLATFORMS = ["google", "facebook", "yelp", "instagram"] as const;
 export type SharePlatform = (typeof SHARE_PLATFORMS)[number];
